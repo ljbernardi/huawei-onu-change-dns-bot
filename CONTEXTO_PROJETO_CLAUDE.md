@@ -1,0 +1,88 @@
+# onu-dns-bot — Contexto do projeto (para o Projeto no Claude)
+
+Atualizado em 2026-12-01. Suba este arquivo no conhecimento do Projeto junto com
+`README.md`, `MANUAL_DE_OPERACAO.txt` e `TAREFAS.md`.
+
+## Objetivo
+Robô em Python que acessa ONUs Huawei da Vero Internet pela interface web e deixa o
+**DNS do servidor DHCP da LAN vazio (automático)**, para a ONU entregar aos clientes o
+DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`.
+
+## Ambiente
+- Windows, PowerShell, Python 3.14, pasta
+  `C:\Users\LucasBernardi\Downloads\Projeto_Robo_DNS_ONUs_Huawei\onu-dns-bot`.
+- Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
+  pytest + responses. Suíte atual: **78 testes passando**. Versão **0.3.0**.
+- Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
+
+## Distribuição
+- Instalador Windows: `dist\onu-dns-bot-<versão>-instalador.zip` → `instalar.bat` (instala em
+  `%USERPROFILE%\onu-dns-bot`, cria `.venv`, Chromium, `.env`, `onu-dns-bot.bat`, atalho de terminal).
+- Fontes do instalador em `instalador\`; gerar novo com `instalador\gerar_instalador.ps1`
+  (roda os testes antes). Lançador define `ONU_BOT_ENV` com o `.env` da instalação.
+
+## Arquitetura (pacote `onu_dns_bot/`)
+| Arquivo | Papel |
+|---|---|
+| `cli.py` | Comandos `executar` (lote) e `capturar` (diagnóstico de 1 ONU) |
+| `service.py` | Regra de negócio por ONU (`process_host`, `decide`) e status do relatório |
+| `client.py` | Cliente HTTP da ONU: detecção, login (http/chromium), leitura WAN/LAN, gravação, logout |
+| `browser_login.py` | Chromium via Playwright: `chromium_login` e `chromium_set_lan_dns` |
+| `parsers.py` | Funções puras de parse (token, WAN, LAN, status de login/bloqueio) |
+| `profiles.py` | Perfis de firmware; padrão `hg8145v5_vero` |
+| `config.py` | Credenciais do `.env` (até 3) e leitura da planilha/txt |
+| `exceptions.py` | Exceções → status do relatório |
+
+## Perfil `hg8145v5_vero` (validado na ONU 186.250.39.30, HG8145V5, CfgMode BRAZILVERO)
+- Acesso `https://IP:80`, certificado autoassinado, TLS legado; idioma `english`.
+- Bloqueio: 3 erros de login = 60 s (`errloginlockNum=3`, `LockTime=60`).
+  `LockLeftTime > 0` sozinho NÃO é bloqueio (só com `LoginTimes >= 3` ou `FailStat=1`).
+  `FailStat=2` = IP de origem recusado.
+- **Login pelo Chromium** (login por HTTP puro é recusado com a senha certa — causa exata
+  não identificada; formulário, base64, cookie, Referer/Origin já eram iguais ao navegador).
+  Depois do login, cookies e User-Agent vão para o cliente HTTP.
+- Sucesso do login = home logada contém "Logout" (sem sessão, `/index.asp` devolve um
+  redirecionamento curto, não a tela de login).
+- WAN: `/html/bbsp/common/wan_list.asp`, `new WanPPP(...)` INTERNET Connected, DNS "pri,sec"
+  (na ONU de teste: 10.10.10.10, 10.10.11.11).
+- LAN: `/html/bbsp/dhcpservercfg/dhcp2.asp`, `new dhcpmainst(...)`: arg 16 = MainDNS,
+  arg 18 = DNSServers; vazio = automático.
+- **Gravação pelo Chromium:** apaga `#dnsMainPri` e `#dnsMainSec`, clica `#btnApply_ex`;
+  o JS da ONU envia `set.cgi?z=InternetGatewayDevice.LANDevice.1.LANHostConfigManagement`
+  com `z.X_HW_DNSList=""`. Releitura por HTTP confirma campos vazios.
+
+## Regra de decisão (atual)
+- LAN vazia → `OK_AUTOMATICO`.
+- Qualquer DNS manual (inclusive igual ao da WAN) → `SERA_ALTERADO` (dry-run) ou limpa e
+  confirma → `ALTERADO`. `OK_JA_CORRETO` não é mais gerado.
+- Só limpa se a WAN tiver DNS (senão `FALHA_PARSE`, nada é alterado).
+
+## Histórico de bugs (detalhes no TAREFAS.md; cada um tem teste de regressão)
+- BUG-001..006: preventivos/iniciais (token com BOM, IPs `\x2e`, nunca gravar com WAN sem
+  DNS, logout no finally, cookie duplicado, token falso no index).
+- BUG-007: falha de login sem motivo → lê FailStat/LoginTimes/LockLeftTime; status `IP_RECUSADO`.
+- BUG-008: sucesso do login não pode depender do cookie `sid`.
+- BUG-009: falso "bloqueado" com 1 erro.
+- BUG-010: login HTTP recusado → login via Chromium (fechado).
+- BUG-011: timeouts do Playwright viravam `ERRO` → `FALHA_CONEXAO`/`FALHA_LOGIN`/`FALHA_APLICAR`.
+- BUG-012: robô copiava o DNS da WAN para a LAN; regra correta é deixar vazio (fechado).
+
+## Status e próximos passos
+- Login, leitura e gravação validados na ONU real (gravação: 1ª execução com a regra antiga
+  funcionou; repetir com a regra nova na mesma ONU para confirmar campos vazios).
+- Piloto dry-run de 200 ONUs (11:52): 129 FALHA_CONEXAO (95 timeout — IPs 100.127.x.x,
+  verificar rota/ACL), 53 OK_AUTOMATICO, 10 SERA_ALTERADO, 4 OK_JA_CORRETO (agora seriam
+  SERA_ALTERADO), 4 ERRO (BUG-011, corrigido).
+- Validar modelos diferentes antes do lote: HG8120C (tela de DHCP pode ter outros campos),
+  EG8120L.
+- Lote recomendado com `--workers 5` (cada ONU abre um Chromium).
+- Pendências: `.gitignore` incluir `tests/fixtures/capturas/`, `logs/`, `relatorios/`, `.env`;
+  avaliar voltar ao login por HTTP puro (mais leve) investigando com captura de rede.
+
+## Convenções do projeto
+- Todo erro encontrado ganha um ID `BUG-NNN` no `TAREFAS.md` e um teste em
+  `tests/regressao/test_regressoes.py` com o mesmo ID.
+- Testes nunca abrem rede real nem o Chromium real (fixtures `sem_chromium_real`, `FakeONU`).
+- Nunca registrar senhas em log/relatório; capturas de ONU contêm dados de cliente e não
+  são versionadas.
+- Respostas ao Lucas: português, diretas, em etapas, com sugestões de melhoria ao final.

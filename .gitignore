@@ -1,0 +1,20 @@
+# Segredos e dados de clientes — nunca versionar
+.env
+.env.*
+!.env.example
+*.xlsx
+~$*
+hosts.txt
+hosts_*.txt
+tests/fixtures/capturas/
+logs/
+relatorios/
+instalacao.log
+
+# Python / build
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.venv/
+build/
+dist/

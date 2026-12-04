@@ -1,0 +1,57 @@
+ONU-DNS-BOT - INSTALACAO EM OUTRO COMPUTADOR (WINDOWS 10/11)
+============================================================
+
+REQUISITOS
+  - Windows 10 ou 11, usuario comum (nao precisa ser administrador).
+  - Python 3.10 ou mais novo. Se nao houver, o instalador oferece instalar
+    o Python 3.12 pelo winget (ou baixe em python.org e marque
+    "Add python.exe to PATH").
+  - Internet durante a instalacao (bibliotecas Python e o Chromium, ~150 MB).
+  - Acesso de rede as ONUs (https://IP:80) a partir deste computador.
+
+INSTALAR
+  1) Extraia o ZIP inteiro em qualquer pasta.
+  2) De dois cliques em  instalar.bat
+     - Instala em  %USERPROFILE%\onu-dns-bot  (ex.: C:\Users\fulano\onu-dns-bot)
+     - Outra pasta:  instalar.bat -Destino D:\onu-dns-bot
+     - Sem atalho na Area de Trabalho:  instalar.bat -SemAtalho
+  3) Preencha o arquivo  .env  da pasta de instalacao com as credenciais
+     (o instalador oferece abrir no Bloco de Notas). Senhas entre aspas simples:
+        ONU_CRED_1_USER=telecomadmin
+        ONU_CRED_1_PASS='sua@senha'
+  4) Abra o atalho "onu-dns-bot" da Area de Trabalho (ou o arquivo
+     Abrir_terminal_onu-dns-bot.bat) e teste:
+        onu-dns-bot --version
+        onu-dns-bot executar --hosts hosts.txt --workers 1
+
+O QUE O INSTALADOR CRIA NA PASTA DE INSTALACAO
+  .venv\                          Python isolado com o robo e as bibliotecas
+  onu-dns-bot.bat                 comando do robo (usa o .env desta pasta)
+  Abrir_terminal_onu-dns-bot.bat  terminal pronto, com o comando no PATH
+  .env                            credenciais (criado so na 1a instalacao)
+  logs\  relatorios\              saida das execucoes
+  MANUAL_DE_OPERACAO.txt          todos os comandos e opcoes explicados
+  instalacao.log                  registro da instalacao
+  desinstalar.bat                 remove o programa
+
+ATUALIZAR PARA UMA VERSAO NOVA
+  Extraia o ZIP da versao nova e rode  instalar.bat  de novo (mesma pasta de
+  destino). O .env, os logs e os relatorios sao mantidos.
+
+DESINSTALAR
+  Na pasta de instalacao:  desinstalar.bat
+     - mantem .env, logs e relatorios
+  Remover tudo, inclusive .env e relatorios:  desinstalar.bat -RemoverTudo
+
+PROBLEMAS
+  - "execucao de scripts desabilitada": use sempre o instalar.bat (ele ja
+    libera so para este script, sem mudar a configuracao do Windows).
+  - Falha ao baixar bibliotecas/Chromium: verifique internet/proxy e rode
+    instalar.bat de novo (ele continua de onde parou).
+  - Detalhes de cada passo ficam em  instalacao.log.
+
+SEGURANCA
+  - O .env tem as senhas das ONUs: nao copie para pastas compartilhadas
+    nem envie por e-mail/chat.
+  - A pasta tests\fixtures\capturas (comando capturar) tem dados de
+    clientes: nao compartilhe.

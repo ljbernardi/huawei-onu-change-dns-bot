@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onu-dns-bot"
+version = "0.3.0"
+description = "Robô para ajustar DNS de ONUs Huawei via interface web"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31", "python-dotenv>=1.0", "openpyxl>=3.1", "playwright>=1.40"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "responses>=0.25"]
+
+[project.scripts]
+onu-dns-bot = "onu_dns_bot.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["onu_dns_bot"]

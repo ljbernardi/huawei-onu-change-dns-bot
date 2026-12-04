@@ -1,0 +1,424 @@
+===============================================================================
+  ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
+  Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
+  Versão do robô: 0.3.0 — manual de 2026-12-01
+===============================================================================
+
+ÍNDICE
+  1. O que o robô faz
+  2. Instalação (uma vez)
+  3. Arquivo .env (credenciais)
+  4. Lista de ONUs (planilha .xlsx ou .txt)
+  5. Estrutura do comando
+  6. Opções globais
+  7. Comando "executar" (verificar / corrigir em lote)
+  8. Comando "capturar" (diagnóstico de uma ONU)
+  9. Exemplos prontos (do teste ao lote)
+ 10. Status do relatório e o que fazer em cada um
+ 11. Arquivos gerados (relatórios, log, capturas)
+ 12. Testes automáticos
+ 13. Boas práticas e cuidados
+ 14. Problemas comuns
+
+-------------------------------------------------------------------------------
+1. O QUE O ROBÔ FAZ
+-------------------------------------------------------------------------------
+Para cada ONU da lista:
+
+  1) Conecta (perfil Vero: https://IP:80, certificado autoassinado aceito) e
+     confirma pela tela de login que é Huawei. Se não for, marca NAO_HUAWEI e
+     não gasta nenhuma tentativa de login.
+  2) Faz login. No perfil Vero o login é feito pelo CHROMIUM: o robô abre a
+     tela de login da própria ONU, preenche usuário/senha e deixa o JavaScript
+     da ONU enviar. Testa até 3 credenciais do .env, em ordem, com pausa de 2s
+     entre elas. Se a ONU bloquear (3 erros = 60s), espera e tenta uma vez mais.
+  3) Lê o DNS da WAN de internet (conexão INTERNET com status Connected).
+  4) Lê o DNS configurado no servidor DHCP da LAN
+     (LAN > DHCP Server Configuration > Primary/Secondary DNS Server).
+  5) Decide:
+       - LAN vazia ............................ OK_AUTOMATICO (nada a fazer)
+       - LAN com QUALQUER DNS manual
+         (inclusive igual ao da WAN) .......... SERA_ALTERADO (dry-run)
+                                                ou ALTERADO (com --aplicar)
+  6) Com --aplicar: abre a tela de DHCP no Chromium, APAGA os campos de DNS
+     primário e secundário, clica em Apply, relê a tela e só marca ALTERADO se
+     os campos estiverem vazios. Assim a ONU passa a entregar aos clientes o
+     DNS recebido na WAN.
+  7) Faz logout sempre, mesmo quando dá erro.
+
+  TRAVA DE SEGURANÇA: o robô só limpa o DNS da LAN se a WAN tiver DNS. Se não
+  conseguir ler o DNS da WAN, a ONU fica como está (FALHA_PARSE).
+
+  MODO PADRÃO = DRY-RUN: sem a opção --aplicar NADA é alterado na ONU; o robô
+  só lê e informa no relatório o que faria.
+
+-------------------------------------------------------------------------------
+2. INSTALAÇÃO (UMA VEZ)
+-------------------------------------------------------------------------------
+2.1 OUTRO COMPUTADOR — PELO INSTALADOR (recomendado)
+  1) Copie e extraia  onu-dns-bot-0.3.0-instalador.zip  (pasta dist\ do projeto).
+  2) Dois cliques em  instalar.bat
+       instalar.bat                        instala em %USERPROFILE%\onu-dns-bot
+       instalar.bat -Destino D:\onu-dns-bot   outra pasta
+       instalar.bat -SemAtalho             sem atalho na Área de Trabalho
+     Ele procura o Python 3.10+ (oferece instalar pelo winget), cria o .venv,
+     instala o robô + bibliotecas + Chromium, cria o .env a partir do modelo,
+     o comando  onu-dns-bot.bat  e o atalho "onu-dns-bot" (terminal pronto).
+  3) Preencha o .env da pasta de instalação.
+  4) Pelo atalho "onu-dns-bot", use os comandos trocando
+       python -m onu_dns_bot   por   onu-dns-bot
+     Ex.: onu-dns-bot -v executar --hosts hosts.txt --workers 1
+  Atualizar: rode o instalar.bat da versão nova (mantém .env/logs/relatórios).
+  Remover:   desinstalar.bat  (ou  desinstalar.bat -RemoverTudo).
+  Gerar um instalador novo (no PC de desenvolvimento, na pasta do projeto):
+       powershell -ExecutionPolicy Bypass -File instalador\gerar_instalador.ps1
+
+2.2 PASTA DO PROJETO (desenvolvimento)
+Na pasta do projeto (PowerShell):
+
+  python -m venv .venv
+      Cria um ambiente Python isolado só para o robô (recomendado).
+
+  .\.venv\Scripts\Activate.ps1
+      Ativa o ambiente. Repita sempre que abrir um novo terminal.
+
+  python -m pip install -r requirements-dev.txt
+      Instala as bibliotecas: requests, python-dotenv, openpyxl, playwright,
+      pytest e responses.
+
+  python -m playwright install chromium
+      Baixa o Chromium usado no login e na gravação.
+
+  python -m pytest -q
+      Confere se está tudo certo. Esperado: "78 passed".
+
+-------------------------------------------------------------------------------
+3. ARQUIVO .env (CREDENCIAIS)
+-------------------------------------------------------------------------------
+Copie o .env.example para .env e preencha até 3 combinações. A ordem importa:
+coloque primeiro a mais usada no parque (cada erro conta para o bloqueio).
+
+  ONU_CRED_1_USER=telecomadmin
+  ONU_CRED_1_PASS='senha1'
+  ONU_CRED_2_USER=telecomadmin
+  ONU_CRED_2_PASS='senha2'
+  ONU_CRED_3_USER=telecomadmin
+  ONU_CRED_3_PASS='senha3'
+
+  - Use ASPAS SIMPLES nas senhas: assim @, #, $, \ e espaços são lidos
+    literalmente.
+  - Salve o arquivo em UTF-8 sem BOM.
+  - Opcional: ONU_BOT_CHROMIUM=C:\caminho\chrome.exe
+    Usa um Chrome/Chromium já instalado em vez do baixado pelo Playwright.
+  - O .env nunca deve ser versionado nem enviado a terceiros.
+  - Senhas não aparecem no log nem no relatório (só o nº da credencial, 1–3).
+
+-------------------------------------------------------------------------------
+4. LISTA DE ONUS
+-------------------------------------------------------------------------------
+Dois formatos aceitos em --hosts:
+
+  a) Planilha .xlsx (ex.: Lista_de_clientes_SNX_v1.xlsx)
+     - Coluna "IP" (obrigatória) e coluna "Login" (opcional, vai para o
+       relatório como "cliente"). Nomes de coluna diferentes: use
+       --coluna-ip / --coluna-cliente.
+     - Valores como "177.137.57.244(Radius)" são limpos automaticamente.
+     - Linhas sem IP válido são ignoradas e listadas no log.
+     - IPs duplicados são processados uma vez só.
+
+  b) Arquivo .txt (um IP por linha)
+       100.127.0.234
+       100.127.16.156
+       10.0.0.1:8443      <- porta diferente para um host específico
+     Linhas em branco e comentários (# ...) são ignorados.
+
+-------------------------------------------------------------------------------
+5. ESTRUTURA DO COMANDO
+-------------------------------------------------------------------------------
+  python -m onu_dns_bot [OPÇÕES GLOBAIS] <comando> [OPÇÕES DO COMANDO]
+
+  ATENÇÃO: as opções globais vêm ANTES do comando.
+     Certo:  python -m onu_dns_bot -v --mostrar-navegador executar --hosts a.txt
+     Errado: python -m onu_dns_bot executar --hosts a.txt -v
+
+  Instalado pelo instalador: troque "python -m onu_dns_bot" por "onu-dns-bot".
+
+  Ajuda a qualquer momento:
+     python -m onu_dns_bot --version
+     python -m onu_dns_bot -h
+     python -m onu_dns_bot executar -h
+     python -m onu_dns_bot capturar -h
+
+-------------------------------------------------------------------------------
+6. OPÇÕES GLOBAIS
+-------------------------------------------------------------------------------
+  --env ARQUIVO
+      Arquivo de credenciais. Padrão: .env da pasta atual (instalado pelo
+      instalador: o .env da pasta de instalação, via ONU_BOT_ENV).
+
+  --perfil {hg8145v5_vero, huawei_padrao}
+      Perfil de firmware (caminhos das páginas, campos, login).
+      Padrão: hg8145v5_vero (HG8145V5 da Vero, https://IP:80, login e
+      gravação pelo Chromium). "huawei_padrao" é genérico e não validado.
+
+  --timeout SEGUNDOS
+      Tempo máximo de espera por resposta HTTP. Padrão: 10.
+      O Chromium usa no mínimo 20s (login) e 30s (gravação).
+
+  --porta N
+      Porta de acesso. Padrão do perfil (Vero: 80). Uma porta diferente para
+      um único host pode ser informada na lista como IP:porta.
+
+  --esquemas LISTA
+      Protocolos a tentar, em ordem. Ex.: https  ou  http,https.
+      Padrão do perfil (Vero: https).
+
+  --logs PASTA
+      Pasta do log. Padrão: logs  (arquivo logs\onu_dns_bot.log).
+
+  -v, --verbose
+      Log detalhado (DEBUG): códigos HTTP, nomes de cookies, URL final do
+      Chromium etc. Use para diagnóstico; em lote grande o log cresce muito.
+
+  --login {http, chromium}
+      Força o método de login. Padrão do perfil (Vero: chromium).
+      "http" = login direto por requisição (não funciona na HG8145V5 da Vero).
+
+  --mostrar-navegador
+      Abre o Chromium VISÍVEL no login e na gravação, para acompanhar.
+      Sem esta opção o Chromium roda invisível (headless) — use assim no dia a
+      dia e em lote.
+
+-------------------------------------------------------------------------------
+7. COMANDO "executar" — VERIFICAR / CORRIGIR EM LOTE
+-------------------------------------------------------------------------------
+  python -m onu_dns_bot [globais] executar --hosts ARQUIVO [opções]
+
+  --hosts ARQUIVO          (obrigatório)
+      Lista de ONUs: .xlsx (coluna IP) ou .txt (um IP por linha).
+
+  --coluna-ip NOME
+      Nome da coluna de IP na planilha. Padrão: IP
+
+  --coluna-cliente NOME
+      Nome da coluna do cliente na planilha. Padrão: Login
+
+  --limite N
+      Processa só as N primeiras ONUs da lista. Use para pilotos.
+      Padrão: 0 (todas).
+
+  --aplicar
+      GRAVA as alterações (apaga o DNS manual da LAN).
+      Sem esta opção = DRY-RUN: só lê e relata, não altera nada.
+
+  --workers N
+      Quantas ONUs em paralelo. Padrão: 10.
+      Cada ONU abre um Chromium (~100–200 MB de RAM). Recomendado: 5.
+
+  --saida PASTA
+      Pasta dos relatórios CSV. Padrão: relatorios
+
+  Saída no terminal: modo (DRY-RUN/APLICAR), caminho do relatório e a
+  contagem por status. Progresso no log a cada 100 ONUs.
+  Código de saída: 0 se todas as ONUs terminaram em status de sucesso,
+  1 se alguma falhou.
+
+-------------------------------------------------------------------------------
+8. COMANDO "capturar" — DIAGNÓSTICO DE UMA ONU
+-------------------------------------------------------------------------------
+  python -m onu_dns_bot [globais] capturar --host IP [opções]
+
+  Faz login em UMA ONU e salva as páginas reais (tela inicial, menu, WAN,
+  DHCP) para análise e para criar testes. Não altera nada na ONU.
+
+  --host IP                (obrigatório)
+      IP da ONU (aceita IP:porta).
+
+  --destino PASTA
+      Onde salvar. Padrão: tests\fixtures\capturas  (subpasta com o IP).
+
+  --credencial N
+      Testa SÓ a credencial N do .env (1, 2 ou 3). Evita gastar tentativas
+      e cair no bloqueio de 3 erros.
+
+  Arquivos salvos com login OK:
+      home.html, menu_frame.html, wan.html, waninfo.html, lan_dns.html
+  Arquivos salvos com login recusado:
+      login_falha.html          tela de login após a falha (motivo do erro)
+      login_cgi_resposta.html   resposta crua do login (modo http)
+      login_cgi_headers.txt     cabeçalhos (cookies só pelo NOME, sem valor)
+  Código de saída: 0 = OK; 2 = login falhou (com mensagem, sem traceback).
+
+  ATENÇÃO: as capturas contêm dados reais do cliente (PPPoE, MACs, SSIDs).
+  Não versione nem compartilhe a pasta tests\fixtures\capturas.
+
+-------------------------------------------------------------------------------
+9. EXEMPLOS PRONTOS (DO TESTE AO LOTE)
+-------------------------------------------------------------------------------
+  # 9.1 Diagnosticar uma ONU, só com a credencial 1, vendo o navegador
+  python -m onu_dns_bot -v --mostrar-navegador capturar --host 186.250.39.30 --credencial 1
+
+  # 9.2 Dry-run em uma ONU (hosts_teste.txt com 1 IP)
+  python -m onu_dns_bot executar --hosts hosts_teste.txt --workers 1
+
+  # 9.3 Corrigir uma ONU acompanhando no navegador
+  python -m onu_dns_bot -v --mostrar-navegador executar --hosts hosts_teste.txt --aplicar --workers 1
+
+  # 9.4 Corrigir uma ONU sem abrir janela (modo normal)
+  python -m onu_dns_bot -v executar --hosts hosts_teste.txt --aplicar --workers 1
+
+  # 9.5 Piloto em dry-run com as 20 primeiras da planilha
+  python -m onu_dns_bot executar --hosts Lista_de_clientes_SNX_v1.xlsx --limite 20 --workers 5
+
+  # 9.6 Planilha inteira em dry-run (levantamento)
+  python -m onu_dns_bot executar --hosts Lista_de_clientes_SNX_v1.xlsx --workers 5
+
+  # 9.7 Aplicar em lote pequeno (piloto real)
+  python -m onu_dns_bot executar --hosts Lista_de_clientes_SNX_v1.xlsx --limite 20 --aplicar --workers 5
+
+  # 9.8 Aplicar na planilha inteira
+  python -m onu_dns_bot executar --hosts Lista_de_clientes_SNX_v1.xlsx --aplicar --workers 5
+
+  # 9.9 Planilha com nomes de coluna diferentes
+  python -m onu_dns_bot executar --hosts base.xlsx --coluna-ip "IP WAN" --coluna-cliente "Contrato"
+
+  # 9.10 Usar outro arquivo de credenciais e outra pasta de relatórios
+  python -m onu_dns_bot --env .env.regiao2 executar --hosts regiao2.txt --saida relatorios_regiao2
+
+  # 9.11 ONUs lentas: aumentar o tempo de espera
+  python -m onu_dns_bot --timeout 20 executar --hosts lista.txt --workers 5
+
+  # 9.12 Reprocessar só as ONUs que falharam
+  Copie os IPs com FALHA_* / BLOQUEADO / ERRO do último relatório para um
+  .txt e rode de novo com --hosts nesse arquivo.
+
+  FLUXO RECOMENDADO
+    1) capturar (9.1) em uma ONU de cada modelo novo
+    2) dry-run em 1 ONU (9.2) e depois piloto (9.5)
+    3) aplicar em 1 ONU (9.3) e conferir na interface web
+    4) aplicar em lote pequeno (9.7) e revisar o relatório
+    5) aplicar no restante (9.8)
+
+-------------------------------------------------------------------------------
+10. STATUS DO RELATÓRIO E O QUE FAZER
+-------------------------------------------------------------------------------
+  OK_AUTOMATICO
+      DNS da LAN vazio (estado desejado). Nada a fazer.
+
+  SERA_ALTERADO
+      Dry-run: a ONU tem DNS manual e será limpa com --aplicar.
+
+  ALTERADO
+      DNS manual apagado e confirmado na releitura. Concluído.
+
+  OK_JA_CORRETO
+      (legado) Não é mais gerado. Relatórios antigos: equivale a
+      SERA_ALTERADO na regra atual.
+
+  FALHA_CONEXAO
+      ONU não respondeu (tempo esgotado, recusa, erro TLS) ou a tela de login
+      não carregou no Chromium. Verifique rota/ping/ACL de gerência; tente
+      com --timeout maior.
+
+  NAO_HUAWEI
+      Respondeu, mas não é ONU Huawei. Nenhum login foi tentado.
+
+  FALHA_LOGIN
+      Nenhuma credencial aceita. A mensagem traz o motivo lido da ONU
+      (ex.: "usuário/senha incorretos (erro 1 de 3)"). Confira as senhas do
+      .env ou use "capturar --credencial N".
+
+  BLOQUEADO
+      ONU bloqueou o login por excesso de erros (padrão: 60s) e o bloqueio
+      não passou a tempo. Rode de novo depois de alguns minutos.
+
+  IP_RECUSADO
+      A ONU não aceita login vindo do IP da máquina do robô. Trocar senha não
+      resolve: rode de um IP de gerência liberado.
+
+  FALHA_PARSE
+      Não foi possível ler o DNS da WAN ou da LAN (página diferente do
+      esperado / WAN sem DNS). Nada é alterado. Faça "capturar" nessa ONU
+      e envie as páginas para ajuste do perfil.
+
+  FALHA_APLICAR
+      A gravação não foi aceita ou não se confirmou na releitura (ex.: alerta
+      da página, campo desabilitado, tela de DHCP diferente — modelos como
+      HG8120C). Verifique manualmente na interface web.
+
+  ERRO
+      Erro inesperado (detalhe no log). Reporte com o trecho do log.
+
+-------------------------------------------------------------------------------
+11. ARQUIVOS GERADOS
+-------------------------------------------------------------------------------
+  relatorios\relatorio_AAAAMMDD_HHMMSS.csv
+      Um por execução, separador ";" (abre no Excel). Colunas:
+        host        IP da ONU
+        cliente     login do cliente (planilha)
+        modelo      modelo lido da ONU (ex.: HG8145V5)
+        status      ver seção 10
+        esquema     http ou https
+        credencial  nº da credencial que funcionou (1–3), nunca a senha
+        dns_wan     DNS recebido na WAN
+        dns_antes   DNS manual da LAN antes
+        dns_depois  DNS da LAN depois de aplicar (vazio = automático)
+        mensagem    detalhe do resultado/erro
+        data_hora   quando a ONU foi processada
+
+  logs\onu_dns_bot.log
+      Log contínuo de todas as execuções (acumula). Com -v fica detalhado.
+
+  tests\fixtures\capturas\<IP>\
+      Páginas salvas pelo comando "capturar" (dados reais — não versionar).
+
+-------------------------------------------------------------------------------
+12. TESTES AUTOMÁTICOS
+-------------------------------------------------------------------------------
+  python -m pytest -q
+      Roda todos os testes (sem rede e sem abrir o Chromium). Rode sempre
+      depois de atualizar o código.
+
+  python -m pytest -q tests\regressao
+      Só os testes de regressão: um por erro registrado (BUG-NNN) no
+      TAREFAS.md.
+
+-------------------------------------------------------------------------------
+13. BOAS PRÁTICAS E CUIDADOS
+-------------------------------------------------------------------------------
+  - Sempre rode DRY-RUN antes de --aplicar e revise o relatório.
+  - Antes de aplicar em um modelo novo (ex.: HG8120C, EG8120L), teste em UMA
+    ONU com --mostrar-navegador e confira na interface web.
+  - Não deixe a ONU aberta no seu navegador enquanto o robô roda: a Huawei
+    aceita poucas sessões de administrador ao mesmo tempo.
+  - Em diagnóstico use "capturar --credencial N" para não cair no bloqueio
+    de 3 erros.
+  - Use --workers 5 com Chromium; aumente só depois de medir CPU/RAM.
+  - Registre cada execução real na tabela "Histórico de execuções" do
+    TAREFAS.md.
+
+-------------------------------------------------------------------------------
+14. PROBLEMAS COMUNS
+-------------------------------------------------------------------------------
+  "No module named 'openpyxl'" / "'playwright'"
+      python -m pip install -r requirements-dev.txt
+
+  "Chromium do Playwright não instalado"
+      python -m playwright install chromium
+      (ou defina ONU_BOT_CHROMIUM no .env com o caminho do Chrome)
+
+  Senha certa mas "usuário/senha incorretos"
+      Confira se está usando o login pelo Chromium (padrão do perfil Vero;
+      não use --login http) e se a senha no .env está entre aspas simples.
+
+  Muitas FALHA_CONEXAO
+      Teste ping/acesso https://IP:80 de dentro da máquina do robô; IPs
+      100.127.x.x podem exigir rota/VPN de gerência.
+
+  "login bloqueado por Ns"
+      Aguarde o tempo indicado; não rode de novo seguidamente na mesma ONU.
+
+  Opção não reconhecida
+      Lembre: opções globais (-v, --mostrar-navegador, --env, --timeout...)
+      vêm ANTES de "executar"/"capturar".
+===============================================================================
