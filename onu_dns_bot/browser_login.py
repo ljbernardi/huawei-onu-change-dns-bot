@@ -81,6 +81,9 @@ def chromium_login(
                 page.wait_for_selector("#txt_Username")
             except PlaywrightTimeout:
                 raise ConnectionFailed(f"Chromium: tela de login não carregou em {timeout:.0f}s") from None
+            except PlaywrightError as exc:
+                # BUG-016: net::ERR_CONNECTION_REFUSED/RESET etc. = falha de conexão, não ERRO
+                raise ConnectionFailed(f"Chromium: {_erro_de_rede(exc)}") from None
             page.fill("#txt_Username", user)
             page.fill("#txt_Password", password)
 
@@ -207,6 +210,8 @@ def chromium_set_lan_dns(
                 page.goto(base_url + page_path, wait_until="load")
             except PlaywrightTimeout:
                 return BrowserApplyResult(False, f"tela de DHCP não carregou em {timeout:.0f}s")
+            except PlaywrightError as exc:
+                return BrowserApplyResult(False, f"tela de DHCP não abriu: {_erro_de_rede(exc)}")
             if page.locator("#txt_Password").count():
                 return BrowserApplyResult(False, "sessão não aceita: a ONU mostrou a tela de login")
             try:
@@ -318,3 +323,26 @@ def _falha(page, mensagem: str, PlaywrightError) -> "BrowserApplyResult":
     except PlaywrightError:
         pass
     return BrowserApplyResult(False, mensagem, _safe_content(page, PlaywrightError), shot)
+
+
+def _erro_de_rede(exc: Exception) -> str:
+    """Resume o erro de rede do Chromium (ex.: 'conexão recusada (net::ERR_CONNECTION_REFUSED)')."""
+    import re
+
+    texto = str(exc)
+    m = re.search(r"net::(ERR_[A-Z_]+)", texto)
+    if not m:
+        return texto.splitlines()[0][:200] if texto else type(exc).__name__
+    nomes = {
+        "ERR_CONNECTION_REFUSED": "conexão recusada",
+        "ERR_CONNECTION_RESET": "conexão reiniciada pela ONU",
+        "ERR_CONNECTION_CLOSED": "conexão fechada pela ONU",
+        "ERR_CONNECTION_TIMED_OUT": "tempo de conexão esgotado",
+        "ERR_TIMED_OUT": "tempo esgotado",
+        "ERR_ADDRESS_UNREACHABLE": "endereço inalcançável",
+        "ERR_NETWORK_CHANGED": "rede mudou durante o acesso",
+        "ERR_EMPTY_RESPONSE": "ONU não respondeu (resposta vazia)",
+        "ERR_SSL_PROTOCOL_ERROR": "erro de TLS",
+    }
+    codigo = m.group(1)
+    return f"{nomes.get(codigo, 'erro de rede')} (net::{codigo})"

@@ -20,7 +20,7 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **99 testes passando**. Versão **0.4.3**.
+  pytest + responses. Suíte atual: **100 testes passando**. Versão **0.4.4**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
@@ -85,6 +85,8 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
   `set.cgi` e salva HTML + print em `logs/falhas/` (fechado).
 - BUG-015: firmwares CfgMode COMMON/COMMONEBG usam o botão `#btnApply` (BRAZILVERO: `#btnApply_ex`);
   perfil aceita os dois (`lan_apply_button`).
+- BUG-016: `net::ERR_*` do Chromium (ex.: conexão recusada) virava `ERRO`; agora `FALHA_CONEXAO`.
+- Roda também em Linux (Debian, servidor sem interface gráfica; deploy key SSH só leitura).
 
 ## Status e próximos passos
 - Login, leitura e gravação validados na ONU real (gravação: 1ª execução com a regra antiga

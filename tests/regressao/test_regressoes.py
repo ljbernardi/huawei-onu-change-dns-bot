@@ -294,3 +294,29 @@ def test_bug_015_botao_aplicar_de_outros_firmwares(rsps, creds, session, monkeyp
     res = service.process_host(HOST, creds, vero, apply=True, session=session, sleep=lambda s: None)
     assert res.status == service.ALTERADO
     assert recebido["apply_button"] == vero.lan_apply_button
+
+
+# ------------------------------------------------------------------ BUG-016
+def test_bug_016_conexao_recusada_no_chromium_vira_falha_conexao(rsps, creds, session, monkeypatch):
+    """Lote 04/12 (Debian): 100.127.4.198 virou ERRO com traceback
+    'Page.goto: net::ERR_CONNECTION_REFUSED' — a ONU respondeu à detecção e recusou a
+    conexão do Chromium logo depois. Agora é FALHA_CONEXAO com o motivo."""
+    from tests.conftest import real
+    from onu_dns_bot import browser_login
+    from onu_dns_bot.exceptions import ConnectionFailed
+    from onu_dns_bot.profiles import get_profile
+
+    erro = "Page.goto: net::ERR_CONNECTION_REFUSED at https://100.127.4.198:80/\nCall log: ..."
+    assert browser_login._erro_de_rede(Exception(erro)) == "conexão recusada (net::ERR_CONNECTION_REFUSED)"
+    assert browser_login._erro_de_rede(Exception("Page.goto: net::ERR_XYZ")) == "erro de rede (net::ERR_XYZ)"
+
+    vero = get_profile("hg8145v5_vero")
+    FakeONU(rsps, vero, base=f"https://{HOST}:80", home_html=real("index.html")).install()
+
+    def recusa(*a, **k):
+        raise ConnectionFailed("Chromium: " + browser_login._erro_de_rede(Exception(erro)))
+
+    monkeypatch.setattr(browser_login, "chromium_login", recusa)
+    res = service.process_host(HOST, creds, vero, session=session, sleep=lambda s: None)
+    assert res.status == service.FALHA_CONEXAO
+    assert "conexão recusada" in res.mensagem

@@ -4,8 +4,8 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 
 ## Status atual
 
-- **Versão:** 0.4.3
-- **Suíte de testes:** 99 testes passando (`python -m pytest -q`)
+- **Versão:** 0.4.4
+- **Suíte de testes:** 100 testes passando (`python -m pytest -q`)
 - **Perfil padrão:** `hg8145v5_vero` (HG8145V5, CfgMode `BRAZILVERO`, acesso `https://IP:80`)
 - **Validação em ONU real:** 🟡 parcial. Login (Chromium) e leitura do DNS da WAN/LAN validados com a 186.250.39.30. Gravação via Chromium validada ponta a ponta só contra ONU simulada: falta 1 teste em ONU real (T-103).
 
@@ -74,6 +74,7 @@ Cada erro tem um teste em `tests/regressao/test_regressoes.py` com o mesmo ID.
 | BUG-013 | 2026-12-04 | HG8145V5/HG8120C (lote 04/12, 100.127.1.193 e 100.127.27.199) | `ERRO` com traceback `Page.content: Unable to retrieve content because the page is navigating`; a ONU abria normalmente no navegador | Login lento (vários workers/ONU lenta): a espera pela navegação do login estourava e o robô lia a página no meio da navegação | Envio do login espera só o início da resposta (`commit`) e depois consulta a página até a home ou a tela de erro; `_safe_content` repete a leitura durante navegação; tempo do Chromium no login passa a 30 s | `test_bug_013_conteudo_durante_navegacao_nao_derruba` | Fechado |
 | BUG-014 | 2026-12-04 | HG8145V5/HG8120C (lote 04/12: 100.127.1.207, 21.88, 5.95, 24.146, 4.58) | `FALHA_APLICAR` "a página não enviou o formulário", sem motivo | 1) as validações da tela usam `AlertEx` (aviso dentro da página, sem diálogo do navegador), então o motivo não era capturado; 2) o envio era confirmado pelo evento `load` da página seguinte, que pode demorar mesmo com o formulário enviado | Captura `AlertEx`/`alert` e mostra o aviso na mensagem; confirma o envio pelo POST do `set.cgi`; confere se o botão Aplicar existe/está habilitado; salva HTML + print em `logs/falhas/`. Validado com Chrome real contra ONU simulada | `test_bug_014_falha_ao_aplicar_explica_e_salva_tela` | Fechado: o diagnóstico mostrou a causa (BUG-015) |
 | BUG-015 | 2026-12-04 | Firmwares CfgMode `COMMON`/`COMMONEBG` (100.127.1.193, 1.207, 27.199, 21.88, 5.95, 24.146, 4.58) | `FALHA_APLICAR` "botão Aplicar (#btnApply_ex) não encontrado"; print mostra a tela normal com o botão Apply | Nesses firmwares o botão da tela de DHCP é `#btnApply` (na HG8145V5 BRAZILVERO é `#btnApply_ex`); o restante da tela (dnsMainPri/Sec, dhcpL2relay, set.cgi com `z.X_HW_DNSList`/`z.X_HW_DHCPL2RelayEnable`) é igual | Novo campo do perfil `lan_apply_button = "#btnApply_ex, #btnApply"` (usa o que existir na tela). Validado com Chrome real contra ONU simulada com `#btnApply` | `test_bug_015_botao_aplicar_de_outros_firmwares` | Fechado: confirmado no lote de 04/12 (7 ONUs) |
+| BUG-016 | 2026-12-04 | HG8145V5 (lote no Debian, 100.127.4.198) | `ERRO` com traceback `Page.goto: net::ERR_CONNECTION_REFUSED`: a ONU respondeu à detecção (HTTP) e recusou a conexão do Chromium logo depois | Erros de rede do Chromium (`net::ERR_*`) no carregamento da tela não eram tratados (só o tempo esgotado era) | Login: `net::ERR_*` → `ConnectionFailed` (`FALHA_CONEXAO` com o motivo em português, ex.: "conexão recusada"); tela de DHCP: `FALHA_APLICAR`. Validado com Chrome real em porta fechada | `test_bug_016_conexao_recusada_no_chromium_vira_falha_conexao` | Fechado |
 
 ### Modelo para novos erros
 

@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.4.3 — manual de 2026-12-01
+  Versão do robô: 0.4.4 — manual de 2026-12-01
 ===============================================================================
 
 ÍNDICE
@@ -93,7 +93,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "99 passed".
+      Confere se está tudo certo. Esperado: "100 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
@@ -322,8 +322,13 @@ Dois formatos aceitos em --hosts:
 
   FALHA_CONEXAO
       ONU não respondeu (tempo esgotado, recusa, erro TLS) ou a tela de login
-      não carregou no Chromium. Verifique rota/ping/ACL de gerência; tente
-      com --timeout maior.
+      não carregou no Chromium. A mensagem diz o tipo:
+        - ConnectTimeout / "tempo esgotado": sem resposta (ONU desligada, sem
+          rota ou ACL de gerência bloqueando). --timeout maior só ajuda se a
+          ONU for lenta.
+        - ConnectionError / "conexão recusada": a ONU respondeu, mas recusou
+          a porta (web desligada, limite de sessões, ONU reiniciando).
+          Tente de novo mais tarde; se repetir, verifique o acesso web.
 
   NAO_HUAWEI
       Respondeu, mas não é ONU Huawei. Nenhum login foi tentado.
