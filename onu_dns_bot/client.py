@@ -7,6 +7,8 @@ import logging
 import ssl
 import time
 import warnings
+from datetime import datetime
+from pathlib import Path
 from typing import Callable, Sequence
 
 import requests
@@ -30,6 +32,9 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 log = logging.getLogger(__name__)
 
 USER_AGENT = "Mozilla/5.0 (onu-dns-bot)"
+
+# Pasta para HTML/print de falhas na gravação (definida pela CLI: <logs>/falhas). None = não salva.
+DIAG_DIR: Path | None = None
 
 
 def legacy_ssl_context() -> ssl.SSLContext:
@@ -159,7 +164,7 @@ class HuaweiONUClient:
         res = chromium_login(
             self.base_url, cred.user, cred.password,
             logged_in_markers=p.logged_in_markers or ("Logout",),
-            timeout=max(self.timeout, 20), headless=not self.show_browser,
+            timeout=max(self.timeout, 30), headless=not self.show_browser,
         )
         if not res.ok:
             self._raise_login_failure(cred, res.html, "Chromium")
@@ -351,7 +356,24 @@ class HuaweiONUClient:
         )
         log.info("%s: gravação via Chromium: %s", self.host, res.message)
         if not res.ok:
-            raise ApplyFailed(res.message)
+            arquivos = self._salvar_diagnostico("aplicar", res.html, res.screenshot)
+            raise ApplyFailed(res.message + (f" (tela salva em {arquivos})" if arquivos else ""))
+
+    def _salvar_diagnostico(self, etapa: str, html: str, png: bytes) -> str:
+        """Guarda HTML e print da tela de uma falha em DIAG_DIR (BUG-014). Retorna o prefixo."""
+        if DIAG_DIR is None or not (html or png):
+            return ""
+        try:
+            DIAG_DIR.mkdir(parents=True, exist_ok=True)
+            nome = f"{self.host.replace(':', '_')}_{etapa}_{datetime.now():%Y%m%d_%H%M%S}"
+            if html:
+                (DIAG_DIR / f"{nome}.html").write_text(html, encoding="utf-8")
+            if png:
+                (DIAG_DIR / f"{nome}.png").write_bytes(png)
+            return str(DIAG_DIR / nome) + ".*"
+        except OSError as exc:
+            log.warning("%s: não foi possível salvar o diagnóstico: %s", self.host, exc)
+            return ""
 
     def fetch_raw(self, path: str) -> str:
         return self._get(path).text

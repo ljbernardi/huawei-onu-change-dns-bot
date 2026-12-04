@@ -42,6 +42,9 @@ def setup_logging(log_dir: Path, verbose: bool) -> None:
         ],
     )
     logging.getLogger("urllib3").setLevel(logging.WARNING)
+    logging.getLogger("asyncio").setLevel(logging.WARNING)  # ruído do Playwright no -v
+    from . import client as client_mod
+    client_mod.DIAG_DIR = log_dir / "falhas"  # HTML + print das gravações que falharem
 
 
 def _sim_nao(valor: bool | None) -> str:

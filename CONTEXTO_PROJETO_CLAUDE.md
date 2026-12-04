@@ -20,7 +20,7 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **96 testes passando**. Versão **0.4.1**.
+  pytest + responses. Suíte atual: **98 testes passando**. Versão **0.4.2**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
@@ -80,6 +80,9 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 - BUG-010: login HTTP recusado → login via Chromium (fechado).
 - BUG-011: timeouts do Playwright viravam `ERRO` → `FALHA_CONEXAO`/`FALHA_LOGIN`/`FALHA_APLICAR`.
 - BUG-012: robô copiava o DNS da WAN para a LAN; regra correta é deixar vazio (fechado).
+- BUG-013: `Page.content` durante navegação no login lento virava `ERRO` (fechado).
+- BUG-014: gravação falhava sem motivo; agora captura `AlertEx`, confirma envio pelo POST do
+  `set.cgi` e salva HTML + print em `logs/falhas/` (aberto até ver o motivo real).
 
 ## Status e próximos passos
 - Login, leitura e gravação validados na ONU real (gravação: 1ª execução com a regra antiga

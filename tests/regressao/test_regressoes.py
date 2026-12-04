@@ -203,3 +203,62 @@ def test_bug_011_timeout_do_chromium_vira_falha_conexao(rsps, creds, session, mo
     res = service.process_host(HOST, creds, vero, session=session, sleep=lambda s: None)
     assert res.status == service.FALHA_CONEXAO
     assert "não carregou" in res.mensagem
+
+
+# ------------------------------------------------------------------ BUG-013
+class _ErroNavegando(Exception):
+    """Imita playwright.Error 'page is navigating and changing the content'."""
+
+
+class _PaginaNavegando:
+    def __init__(self, falhas):
+        self.falhas = falhas
+
+    def content(self):
+        if self.falhas:
+            self.falhas -= 1
+            raise _ErroNavegando("Page.content: Unable to retrieve content because the page is navigating")
+        return "<html>Logout</html>"
+
+
+def test_bug_013_conteudo_durante_navegacao_nao_derruba(monkeypatch):
+    """Lote 04/12: 100.127.1.193 e 100.127.27.199 viraram ERRO com 'Page.content: ...
+    page is navigating'. O conteúdo agora é lido com novas tentativas."""
+    from onu_dns_bot import browser_login
+
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    assert browser_login._safe_content(_PaginaNavegando(3), _ErroNavegando) == "<html>Logout</html>"
+    assert browser_login._safe_content(_PaginaNavegando(99), _ErroNavegando, tentativas=3) == ""
+
+
+# ------------------------------------------------------------------ BUG-014
+def test_bug_014_falha_ao_aplicar_explica_e_salva_tela(rsps, creds, session, monkeypatch, tmp_path):
+    """Lote 04/12: 5 ONUs com 'a página não enviou o formulário', sem motivo. Agora a
+    mensagem traz o aviso da página (AlertEx) e o HTML + print ficam em logs/falhas."""
+    from tests.conftest import real
+    from onu_dns_bot import browser_login, client as client_mod
+    from onu_dns_bot.browser_login import BrowserApplyResult
+    from onu_dns_bot.profiles import get_profile
+
+    vero = get_profile("hg8145v5_vero")
+    onu = FakeONU(rsps, vero, valid=("user1", "senha1"), base=f"https://{HOST}:80",
+                  home_html=real("index.html")).install()
+
+    def login(base_url, *a, **k):
+        onu.logged = True
+        return browser_login.BrowserLoginResult(True, real("index.html"), base_url, "UA",
+                                                [{"name": "Cookie", "value": "sid=1", "path": "/"}])
+
+    def aplicar(*a, **k):
+        return BrowserApplyResult(False, "ONU não enviou o formulário: a página avisou: Pool inválido",
+                                  "<html>tela dhcp</html>", b"\x89PNG-teste")
+
+    monkeypatch.setattr(browser_login, "chromium_login", login)
+    monkeypatch.setattr(browser_login, "chromium_set_lan_dns", aplicar)
+    monkeypatch.setattr(client_mod, "DIAG_DIR", tmp_path / "falhas")
+    res = service.process_host(HOST, creds, vero, apply=True, session=session, sleep=lambda s: None)
+    assert res.status == service.FALHA_APLICAR
+    assert "Pool inválido" in res.mensagem and "tela salva em" in res.mensagem
+    arquivos = sorted(p.suffix for p in (tmp_path / "falhas").iterdir())
+    assert arquivos == [".html", ".png"]
+    assert onu.logout_calls == 1

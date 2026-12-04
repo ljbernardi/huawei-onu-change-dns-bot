@@ -85,13 +85,13 @@ def chromium_login(
             page.fill("#txt_Password", password)
 
             # O botão chama SubmitForm(): pede o token, grava o cookie e envia o form.
+            # BUG-013: a navegação pode começar no meio do evaluate ou demorar (ONU lenta,
+            # vários workers); nada disso é erro. "commit" só espera a resposta começar.
             try:
-                with page.expect_navigation(wait_until="domcontentloaded"):
+                with page.expect_navigation(wait_until="commit", timeout=ms):
                     page.evaluate("SubmitForm()")
-            except PlaywrightTimeout:
-                # Sem resposta ao login (ONU lenta ou formulário não enviado): falha de login
-                # com a página atual, para o cliente ler o motivo (LoginTimes/bloqueio).
-                return BrowserLoginResult(False, page.content(), page.url)
+            except (PlaywrightTimeout, PlaywrightError) as exc:
+                log.debug("Chromium: envio do login sem navegação confirmada (%s)", type(exc).__name__)
 
             # login.cgi devolve "Waiting..." e redireciona (top.location) para / ou
             # /index.asp. Aguarda a página final: home logada ou tela de login com erro.
@@ -101,7 +101,7 @@ def chromium_login(
                 ok=ok,
                 html=html,
                 url=page.url,
-                user_agent=page.evaluate("navigator.userAgent"),
+                user_agent=_safe_eval(page, "navigator.userAgent", "", PlaywrightError) if ok else "",
                 cookies=context.cookies() if ok else [],
             )
             log.debug("Chromium: login %s, url=%s, cookies=%s",
@@ -143,6 +143,7 @@ class BrowserApplyResult:
     ok: bool
     message: str
     html: str = ""
+    screenshot: bytes = b""   # tela no momento da falha (diagnóstico)
 
 
 def chromium_set_lan_dns(
@@ -211,11 +212,9 @@ def chromium_set_lan_dns(
             try:
                 page.wait_for_selector(pri_field, state="attached")
             except PlaywrightTimeout:
-                return BrowserApplyResult(False, f"campo {pri_field} não encontrado na tela de DHCP",
-                                          page.content())
+                return _falha(page, f"campo {pri_field} não encontrado na tela de DHCP", PlaywrightError)
             if page.locator(pri_field).is_disabled():
-                return BrowserApplyResult(False, "campo de DNS desabilitado para este usuário na ONU",
-                                          page.content())
+                return _falha(page, "campo de DNS desabilitado para este usuário na ONU", PlaywrightError)
 
             relay_msg = ""
             if relay_field:
@@ -223,12 +222,12 @@ def chromium_set_lan_dns(
                 if not relay.count():
                     relay = page.locator(relay_field)
                 if not relay.count():
-                    return BrowserApplyResult(False, "checkbox 'Enable DHCP Relay' não encontrado; nada foi aplicado",
-                                              page.content())
+                    return _falha(page, "checkbox 'Enable DHCP Relay' não encontrado; nada foi aplicado",
+                                  PlaywrightError)
                 relay = relay.first
                 if relay.is_disabled():
-                    return BrowserApplyResult(False, "checkbox 'Enable DHCP Relay' bloqueado para este usuário; "
-                                              "nada foi aplicado", page.content())
+                    return _falha(page, "checkbox 'Enable DHCP Relay' bloqueado para este usuário; "
+                                  "nada foi aplicado", PlaywrightError)
                 if not relay.is_checked():
                     relay.check()
                     relay_msg = "; DHCP Relay marcado"
@@ -238,19 +237,84 @@ def chromium_set_lan_dns(
             # Lista vazia = apagar os dois campos (DNS automático, usa o da WAN).
             page.fill(pri_field, dns[0] if dns else "")
             page.fill(sec_field, dns[1] if len(dns) > 1 else "")
-            try:
-                with page.expect_navigation(wait_until="load", timeout=ms):
-                    page.click(apply_button)
-            except PlaywrightTimeout:
-                motivo = "; ".join(dialogs) or "a página não enviou o formulário"
-                return BrowserApplyResult(False, f"ONU não aceitou a gravação: {motivo}", page.content())
-            except PlaywrightError as exc:
-                return BrowserApplyResult(False, f"erro no Chromium ao aplicar: {exc}")
 
-            html = page.content()
+            # BUG-014: as validações da página usam AlertEx (aviso dentro da página, sem
+            # diálogo do navegador); registra as mensagens para dizer POR QUE não enviou.
+            _safe_eval(page, _CAPTURA_ALERTAS, None, PlaywrightError)
+            botao = page.locator(apply_button)
+            if not botao.count():
+                return _falha(page, f"botão Aplicar ({apply_button}) não encontrado", PlaywrightError)
+            if botao.first.is_disabled():
+                return _falha(page, "botão Aplicar desabilitado na tela de DHCP", PlaywrightError)
+
+            # Confirma o ENVIO pelo POST do set.cgi, sem depender do evento "load" da
+            # página seguinte (que pode demorar); a releitura por HTTP confirma o resultado.
+            try:
+                with page.expect_request(lambda r: r.method == "POST" and "set.cgi" in r.url, timeout=ms):
+                    botao.first.click()
+            except PlaywrightTimeout:
+                avisos = dialogs + (_safe_eval(page, "window.__onuBotAvisos || []", [], PlaywrightError) or [])
+                motivo = "; ".join(dict.fromkeys(a.strip() for a in avisos if a and a.strip()))
+                return _falha(page, "ONU não enviou o formulário: "
+                              + (f"a página avisou: {motivo}" if motivo else "nenhum aviso na página"),
+                              PlaywrightError)
+            except PlaywrightError as exc:
+                return _falha(page, f"erro no Chromium ao aplicar: {exc}", PlaywrightError)
+            try:
+                page.wait_for_load_state("load", timeout=ms)
+            except (PlaywrightTimeout, PlaywrightError):
+                log.debug("Chromium: set.cgi enviado; página de retorno ainda carregando")
+
+            html = _safe_content(page, PlaywrightError)
             log.debug("Chromium: Aplicar enviado, url=%s, alertas=%s", page.url, dialogs or "nenhum")
             # O formulário foi enviado; a releitura do DNS (feita por quem chamou) confirma.
             extra = f" (alertas: {'; '.join(dialogs)})" if dialogs else ""
             return BrowserApplyResult(True, "formulário de DHCP aplicado" + relay_msg + extra, html)
         finally:
             browser.close()
+
+
+# Envolve AlertEx/alert da página para guardar as mensagens de validação (BUG-014).
+_CAPTURA_ALERTAS = """() => {
+    window.__onuBotAvisos = window.__onuBotAvisos || [];
+    for (const nome of ['AlertEx', 'alert']) {
+        const original = window[nome];
+        if (typeof original === 'function' && !original.__onuBot) {
+            const embrulho = function (msg) {
+                window.__onuBotAvisos.push(String(msg));
+                return original.apply(this, arguments);
+            };
+            embrulho.__onuBot = true;
+            window[nome] = embrulho;
+        }
+    }
+}"""
+
+
+def _safe_content(page, PlaywrightError, tentativas: int = 15) -> str:
+    """page.content() tolerando navegação em andamento (BUG-013)."""
+    import time
+
+    for _ in range(tentativas):
+        try:
+            return page.content()
+        except PlaywrightError:
+            time.sleep(0.3)
+    return ""
+
+
+def _safe_eval(page, expr: str, default, PlaywrightError):
+    try:
+        return page.evaluate(expr)
+    except PlaywrightError:
+        return default
+
+
+def _falha(page, mensagem: str, PlaywrightError) -> "BrowserApplyResult":
+    """Resultado de falha com HTML e print da tela, para diagnóstico."""
+    shot = b""
+    try:
+        shot = page.screenshot(full_page=True)
+    except PlaywrightError:
+        pass
+    return BrowserApplyResult(False, mensagem, _safe_content(page, PlaywrightError), shot)

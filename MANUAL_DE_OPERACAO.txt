@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.4.1 — manual de 2026-12-01
+  Versão do robô: 0.4.2 — manual de 2026-12-01
 ===============================================================================
 
 ÍNDICE
@@ -93,7 +93,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "96 passed".
+      Confere se está tudo certo. Esperado: "98 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
@@ -347,9 +347,13 @@ Dois formatos aceitos em --hosts:
       e envie as páginas para ajuste do perfil.
 
   FALHA_APLICAR
-      A gravação não foi aceita ou não se confirmou na releitura (ex.: alerta
-      da página, campo desabilitado, checkbox "Enable DHCP Relay" ausente ou
-      bloqueado, Relay que não ficou marcado, tela de DHCP diferente). Verifique manualmente na interface web.
+      A gravação não foi aceita ou não se confirmou na releitura (ex.: aviso de
+      validação da página, campo desabilitado, checkbox "Enable DHCP Relay"
+      ausente ou bloqueado, Relay que não ficou marcado, tela de DHCP diferente).
+      A mensagem traz o aviso que a ONU mostrou (ex.: "a página avisou: The
+      start IP address of the primary pool is invalid.") e o robô salva o HTML
+      e um print da tela em  logs\falhas\<IP>_aplicar_<data_hora>.html/.png.
+      Abra o .png para ver exatamente o que a tela mostrava. Verifique manualmente na interface web.
 
   ERRO
       Erro inesperado (detalhe no log). Reporte com o trecho do log.
@@ -375,6 +379,9 @@ Dois formatos aceitos em --hosts:
 
   logs\onu_dns_bot.log
       Log contínuo de todas as execuções (acumula). Com -v fica detalhado.
+
+  logs\falhas\
+      HTML e print (.png) da tela de DHCP de cada gravação que falhou.
 
   tests\fixtures\capturas\<IP>\
       Páginas salvas pelo comando "capturar" (dados reais — não versionar).
