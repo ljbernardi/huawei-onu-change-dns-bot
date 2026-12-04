@@ -18,7 +18,7 @@ na WAN de internet. Feito para correção em massa pelo NOC.
   login (senha incorreta, bloqueio de 3 erros/60 s, IP de origem recusado).
 - **Instalador Windows:** `instalador\instalar.bat` (Python + `.venv` + Chromium +
   atalho); ZIP pronto nas *Releases*.
-- **Testes:** 98 testes (pytest) com ONU simulada, sem rede e sem Chromium reais; um
+- **Testes:** 99 testes (pytest) com ONU simulada, sem rede e sem Chromium reais; um
   teste de regressão por bug registrado no `TAREFAS.md`.
 
 Documentação: [`MANUAL_DE_OPERACAO.txt`](MANUAL_DE_OPERACAO.txt) (todos os comandos e

@@ -74,6 +74,9 @@ class Profile:
     lan_relay_arg_index: int | None = None  # posição do l2relayenable no construtor da LAN
     lan_relay_checkbox: str = ""            # seletor do checkbox na tela (gravação via Chromium)
     lan_relay_field: str = ""               # campo do set.cgi (gravação via HTTP)
+    # Botão Aplicar da tela de DHCP: o id muda conforme o firmware (BUG-015).
+    # HG8145V5 BRAZILVERO: btnApply_ex; firmwares COMMON/COMMONEBG: btnApply.
+    lan_apply_button: str = "#btnApply_ex, #btnApply"
 
     def with_overrides(self, **kwargs) -> "Profile":
         return replace(self, **kwargs)

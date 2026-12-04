@@ -353,6 +353,7 @@ class HuaweiONUClient:
             user_agent=self.session.headers.get("User-Agent", ""),
             timeout=max(self.timeout, 30), headless=not self.show_browser,
             relay_field=self.profile.lan_relay_checkbox if enable_relay else "",
+            apply_button=self.profile.lan_apply_button,
         )
         log.info("%s: gravação via Chromium: %s", self.host, res.message)
         if not res.ok:

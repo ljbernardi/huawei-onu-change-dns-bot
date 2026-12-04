@@ -156,7 +156,7 @@ def chromium_set_lan_dns(
     headless: bool = True,
     pri_field: str = "#dnsMainPri",
     sec_field: str = "#dnsMainSec",
-    apply_button: str = "#btnApply_ex",
+    apply_button: str = "#btnApply_ex, #btnApply",
     relay_field: str = "",
 ) -> BrowserApplyResult:
     """Grava o DNS da LAN pela tela de DHCP da própria ONU, como um técnico faria.

@@ -262,3 +262,35 @@ def test_bug_014_falha_ao_aplicar_explica_e_salva_tela(rsps, creds, session, mon
     arquivos = sorted(p.suffix for p in (tmp_path / "falhas").iterdir())
     assert arquivos == [".html", ".png"]
     assert onu.logout_calls == 1
+
+
+# ------------------------------------------------------------------ BUG-015
+def test_bug_015_botao_aplicar_de_outros_firmwares(rsps, creds, session, monkeypatch):
+    """Lote 04/12: 7 ONUs (CfgMode COMMON/COMMONEBG) com 'botão Aplicar (#btnApply_ex)
+    não encontrado' — nesses firmwares o botão da tela de DHCP é #btnApply."""
+    from tests.conftest import real
+    from onu_dns_bot import browser_login
+    from onu_dns_bot.browser_login import BrowserApplyResult
+    from onu_dns_bot.profiles import get_profile
+
+    vero = get_profile("hg8145v5_vero")
+    assert "#btnApply_ex" in vero.lan_apply_button and "#btnApply" in vero.lan_apply_button.split(", ")
+    onu = FakeONU(rsps, vero, valid=("user1", "senha1"), base=f"https://{HOST}:80",
+                  home_html=real("index.html")).install()
+    recebido = {}
+
+    def login(base_url, *a, **k):
+        onu.logged = True
+        return browser_login.BrowserLoginResult(True, real("index.html"), base_url, "UA",
+                                                [{"name": "Cookie", "value": "sid=1", "path": "/"}])
+
+    def aplicar(*a, **k):
+        recebido.update(k)
+        onu.dns_written = True
+        return BrowserApplyResult(True, "formulário de DHCP aplicado")
+
+    monkeypatch.setattr(browser_login, "chromium_login", login)
+    monkeypatch.setattr(browser_login, "chromium_set_lan_dns", aplicar)
+    res = service.process_host(HOST, creds, vero, apply=True, session=session, sleep=lambda s: None)
+    assert res.status == service.ALTERADO
+    assert recebido["apply_button"] == vero.lan_apply_button
