@@ -26,10 +26,10 @@ from .profiles import Profile
 log = logging.getLogger(__name__)
 
 # Status do relatório
-OK_AUTOMATICO = "OK_AUTOMATICO"      # LAN sem DNS manual (ONU repassa o da WAN) — estado desejado
+OK_AUTOMATICO = "OK_AUTOMATICO"      # LAN sem DNS manual e DHCP Relay marcado — estado desejado
 OK_JA_CORRETO = "OK_JA_CORRETO"      # (legado) não é mais gerado: DNS manual sempre é limpo
-SERA_ALTERADO = "SERA_ALTERADO"      # dry-run: tem DNS manual, será limpo
-ALTERADO = "ALTERADO"                # DNS manual limpo e confirmado (LAN em automático)
+SERA_ALTERADO = "SERA_ALTERADO"      # dry-run: tem DNS manual e/ou DHCP Relay desmarcado
+ALTERADO = "ALTERADO"                # DNS limpo e DHCP Relay marcado, confirmados na releitura
 FALHA_CONEXAO = "FALHA_CONEXAO"
 NAO_HUAWEI = "NAO_HUAWEI"          # respondeu, mas não é Huawei (nenhum login tentado)
 FALHA_LOGIN = "FALHA_LOGIN"
@@ -63,14 +63,19 @@ class Result:
         return self.status in SUCCESS_STATUSES
 
 
-def decide(lan_dns: list[str], wan_dns: list[str]) -> str:
-    """'automatico' | 'limpar'.
+def decide(lan_dns: list[str], wan_dns: list[str], relay: bool | None = None) -> str:
+    """'automatico' | 'limpar' | 'marcar_relay'.
+
+    T-113: 'Enable DHCP Relay' desmarcado também é corrigido, mesmo com o DNS já vazio
+    ('marcar_relay'). relay=None (perfil sem essa informação) não força alteração.
 
     Regra Vero (2026-12-01): o DNS do servidor DHCP da LAN deve ficar VAZIO, para a
     ONU entregar aos clientes o DNS recebido na WAN. Qualquer DNS manual é limpo,
     inclusive um igual ao da WAN (ficaria fixo se a WAN mudar).
     """
-    return "automatico" if not lan_dns else "limpar"
+    if lan_dns:
+        return "limpar"
+    return "marcar_relay" if relay is False else "automatico"
 
 
 def process_host(
@@ -101,20 +106,17 @@ def process_host(
         res.dns_wan = client.get_wan_dns()
         res.dns_antes, token = client.get_lan_dns()
         res.relay_antes = client.lan_relay
-        action = decide(res.dns_antes, res.dns_wan)
+        action = decide(res.dns_antes, res.dns_wan, res.relay_antes)
         relay_off = res.relay_antes is False
+        o_que = {"limpar": "DNS manual será limpo" + (" e DHCP Relay será marcado" if relay_off else ""),
+                 "marcar_relay": "DHCP Relay será marcado (DNS já em automático)"}
 
         # A WAN precisa ter DNS (get_wan_dns falha antes, senão): só então é seguro
         # deixar a LAN em automático, repassando esse DNS aos clientes (BUG-003).
         if action == "automatico":
             res.status, res.mensagem = OK_AUTOMATICO, "DNS da LAN em automático (usa o da WAN)"
-            if relay_off:
-                res.mensagem += "; DHCP Relay desmarcado (não alterado)"
         elif not apply:
-            res.status = SERA_ALTERADO
-            res.mensagem = ("dry-run: DNS manual será limpo"
-                            + (" e DHCP Relay será marcado" if relay_off else "")
-                            + " (use --aplicar)")
+            res.status, res.mensagem = SERA_ALTERADO, f"dry-run: {o_que[action]} (use --aplicar)"
         else:
             # T-021: o DHCP Relay precisa estar marcado; é marcado no mesmo Aplicar.
             relay_suportado = bool(profile.lan_relay_checkbox or profile.lan_relay_field)
@@ -126,8 +128,11 @@ def process_host(
             if res.relay_depois is False:
                 raise ApplyFailed("após aplicar, 'Enable DHCP Relay' continua desmarcado")
             res.status = ALTERADO
-            res.mensagem = "DNS manual limpo: LAN usa o DNS da WAN" + (
-                "; DHCP Relay marcado" if relay_off and res.relay_depois else "")
+            if action == "marcar_relay":
+                res.mensagem = "DHCP Relay marcado (DNS já estava em automático)"
+            else:
+                res.mensagem = "DNS manual limpo: LAN usa o DNS da WAN" + (
+                    "; DHCP Relay marcado" if relay_off and res.relay_depois else "")
     except ConnectionFailed as exc:
         res.status, res.mensagem = FALHA_CONEXAO, str(exc)
     except NotHuawei as exc:

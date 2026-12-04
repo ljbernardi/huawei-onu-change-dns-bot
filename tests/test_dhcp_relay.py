@@ -54,11 +54,36 @@ def test_dry_run_avisa_que_vai_marcar_relay(rsps, session, creds):
     assert onu.set_calls == []
 
 
-def test_automatico_com_relay_desmarcado_nao_altera(rsps, session, creds):
-    onu, res = run(rsps, session, creds, VERO_HTTP, True, lan_page("0", ""))
-    assert res.status == service.OK_AUTOMATICO
-    assert "DHCP Relay desmarcado" in res.mensagem
+def test_t113_dns_vazio_com_relay_desmarcado_marca_relay(rsps, session, creds):
+    """T-113: Relay desmarcado é corrigido mesmo com o DNS já em automático."""
+    onu, res = run(rsps, session, creds, VERO_HTTP, True, lan_page("0", ""), lan_page("1", ""))
+    assert res.status == service.ALTERADO
+    form = onu.set_calls[0]["form"]
+    assert form["z.X_HW_DHCPL2RelayEnable"] == "1"
+    assert form["z.X_HW_DNSList"] == ""  # DNS continua vazio
+    assert (res.relay_antes, res.relay_depois) == (False, True)
+    assert "DHCP Relay marcado" in res.mensagem
+
+
+def test_t113_dry_run_dns_vazio_com_relay_desmarcado(rsps, session, creds):
+    onu, res = run(rsps, session, creds, VERO_HTTP, False, lan_page("0", ""))
+    assert res.status == service.SERA_ALTERADO
+    assert "DHCP Relay será marcado" in res.mensagem
     assert onu.set_calls == []
+
+
+def test_t113_dns_vazio_e_relay_marcado_nao_altera(rsps, session, creds):
+    onu, res = run(rsps, session, creds, VERO_HTTP, True, lan_page("1", ""))
+    assert res.status == service.OK_AUTOMATICO
+    assert onu.set_calls == []
+
+
+@pytest.mark.parametrize("lan, relay, esperado", [
+    ([], True, "automatico"), ([], None, "automatico"), ([], False, "marcar_relay"),
+    (["8.8.8.8"], True, "limpar"), (["8.8.8.8"], False, "limpar"),
+])
+def test_t113_decide(lan, relay, esperado):
+    assert service.decide(lan, ["1.1.1.1"], relay) == esperado
 
 
 # ------------------------------------------------------------------ gravação HTTP

@@ -4,8 +4,8 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 
 ## Status atual
 
-- **Versão:** 0.4.0
-- **Suíte de testes:** 89 testes passando (`python -m pytest -q`)
+- **Versão:** 0.4.1
+- **Suíte de testes:** 96 testes passando (`python -m pytest -q`)
 - **Perfil padrão:** `hg8145v5_vero` (HG8145V5, CfgMode `BRAZILVERO`, acesso `https://IP:80`)
 - **Validação em ONU real:** 🟡 parcial. Login (Chromium) e leitura do DNS da WAN/LAN validados com a 186.250.39.30. Gravação via Chromium validada ponta a ponta só contra ONU simulada: falta 1 teste em ONU real (T-103).
 
@@ -34,6 +34,7 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 | T-019 | 2026-12-01 | Gravação do DNS da LAN pelo Chromium: preenche `dnsMainPri`/`dnsMainSec` na tela `dhcp2.asp` e clica em Aplicar (`btnApply_ex`), reaproveitando a sessão; releitura por HTTP confirma. Validado com Chrome real contra ONU simulada (dry-run → SERA_ALTERADO; aplicar → ALTERADO; 2ª execução → OK_JA_CORRETO) | [x] |
 | T-020 | 2026-12-01 | Instalador para outros PCs: `dist\onu-dns-bot-0.3.0-instalador.zip` (`instalar.bat`/`.ps1`: Python 3.10+ ou winget, `.venv`, wheel, Chromium, `.env` do modelo, comando `onu-dns-bot.bat`, atalho de terminal; atualização mantém `.env`/logs/relatórios; `desinstalar.bat`). `--version`, `ONU_BOT_ENV`. Fontes em `instalador\`, gerador `gerar_instalador.ps1` | [x] |
 | T-021 | 2026-12-04 | DHCP Relay: lê `l2relayenable` (arg 5 do `dhcpmainst`) e, ao limpar o DNS, marca **Enable DHCP Relay** no mesmo Aplicar (Chromium: checkbox `#dhcpL2relay`; HTTP: `z.X_HW_DHCPL2RelayEnable=1`); releitura exige Relay marcado; dry-run avisa; `OK_AUTOMATICO` não é alterado (só anotado); relatório com `relay_antes`/`relay_depois`. Validado com Chrome real contra ONU simulada | [x] |
+| T-022 | 2026-12-04 | T-113 concluída: DHCP Relay desmarcado é **sempre** corrigido, mesmo com o DNS já vazio (`decide()` → `marcar_relay`; dry-run `SERA_ALTERADO`, aplicar `ALTERADO` "DHCP Relay marcado (DNS já estava em automático)"). `OK_AUTOMATICO` = DNS vazio **e** Relay marcado. Validado com Chrome real contra ONU simulada | [x] |
 
 ## Próximas tarefas
 
@@ -48,7 +49,6 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 | T-110 | Confirmar login via Chromium na 186.250.39.30 e medir tempo/memória por ONU para definir `--workers` do lote | Alta |
 | T-111 | Testar o instalador em um PC limpo (sem Python) e registrar o tempo de instalação | Média |
 | T-112 | Testar a marcação do DHCP Relay em 1 HG8120C real (ex.: a da tela com DNS 186.250.39.2/177.137.56.2) com `--mostrar-navegador` | Alta |
-| T-113 | Decidir se ONUs `OK_AUTOMATICO` com DHCP Relay desmarcado também devem ser corrigidas | Média |
 | T-109 | Tratar os 17 IPs `192.168.x` e as 30 linhas sem IP da planilha com o time responsável pelo cadastro | Baixa |
 | T-106 | Opção `--retomar` usando o último relatório (pular ONUs já `ALTERADO`/`OK_*`) | Baixa |
 | T-107 | Integração da lista de hosts com a fonte oficial (OLT/U2000/NetBox) | Baixa |

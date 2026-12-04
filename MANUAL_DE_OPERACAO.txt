@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.4.0 — manual de 2026-12-01
+  Versão do robô: 0.4.1 — manual de 2026-12-01
 ===============================================================================
 
 ÍNDICE
@@ -36,10 +36,12 @@ Para cada ONU da lista:
   4) Lê o DNS configurado no servidor DHCP da LAN
      (LAN > DHCP Server Configuration > Primary/Secondary DNS Server).
   5) Decide:
-       - LAN vazia ............................ OK_AUTOMATICO (nada a fazer)
+       - LAN vazia e DHCP Relay marcado ....... OK_AUTOMATICO (nada a fazer)
        - LAN com QUALQUER DNS manual
          (inclusive igual ao da WAN) .......... SERA_ALTERADO (dry-run)
                                                 ou ALTERADO (com --aplicar)
+       - LAN vazia e DHCP Relay desmarcado .... SERA_ALTERADO / ALTERADO
+                                                (só marca o Relay)
   6) Com --aplicar: abre a tela de DHCP no Chromium, APAGA os campos de DNS
      primário e secundário, MARCA "Enable DHCP Relay" se estiver desmarcado,
      clica em Apply, relê a tela e só marca ALTERADO se os campos de DNS
@@ -91,7 +93,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "89 passed".
+      Confere se está tudo certo. Esperado: "96 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
@@ -304,13 +306,12 @@ Dois formatos aceitos em --hosts:
 10. STATUS DO RELATÓRIO E O QUE FAZER
 -------------------------------------------------------------------------------
   OK_AUTOMATICO
-      DNS da LAN vazio (estado desejado). Nada a fazer. Se a mensagem disser
-      "DHCP Relay desmarcado (não alterado)", a ONU está sem Relay, mas como o
-      DNS já está correto o robô não mexe nela.
+      DNS da LAN vazio e DHCP Relay marcado (estado desejado). Nada a fazer.
 
   SERA_ALTERADO
-      Dry-run: a ONU tem DNS manual e será limpa com --aplicar. Se a mensagem
-      disser "e DHCP Relay será marcado", o Relay também será ligado.
+      Dry-run: a ONU tem DNS manual e/ou DHCP Relay desmarcado; com --aplicar
+      o DNS é limpo e o Relay é marcado. A mensagem diz o que será feito
+      (ex.: "DHCP Relay será marcado (DNS já em automático)").
 
   ALTERADO
       DNS manual apagado e confirmado na releitura. Concluído.

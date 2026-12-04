@@ -7,8 +7,8 @@ na WAN de internet. Feito para correção em massa pelo NOC.
 - **Login e gravação pelo Chromium (Playwright):** o robô preenche a tela da própria ONU
   e deixa o JavaScript dela enviar; validado na **HG8145V5 (CfgMode BRAZILVERO)**, cujo
   login por HTTP puro é recusado.
-- **DHCP Relay:** ao limpar o DNS, marca também **Enable DHCP Relay** na mesma aplicação
-  (se já estiver marcado, não mexe) e confirma na releitura.
+- **DHCP Relay:** sempre que **Enable DHCP Relay** estiver desmarcado, o robô o marca
+  (junto com a limpeza do DNS, ou sozinho se o DNS já estiver vazio) e confirma na releitura.
 - **Seguro por padrão:** dry-run sem `--aplicar`; só limpa a LAN se a WAN tiver DNS;
   releitura confirma a alteração; logout sempre; senhas nunca vão para log/relatório.
 - **Lote:** lê a planilha `.xlsx` (coluna `IP`) ou `.txt`, roda em paralelo
@@ -18,7 +18,7 @@ na WAN de internet. Feito para correção em massa pelo NOC.
   login (senha incorreta, bloqueio de 3 erros/60 s, IP de origem recusado).
 - **Instalador Windows:** `instalador\instalar.bat` (Python + `.venv` + Chromium +
   atalho); ZIP pronto nas *Releases*.
-- **Testes:** 89 testes (pytest) com ONU simulada, sem rede e sem Chromium reais; um
+- **Testes:** 96 testes (pytest) com ONU simulada, sem rede e sem Chromium reais; um
   teste de regressão por bug registrado no `TAREFAS.md`.
 
 Documentação: [`MANUAL_DE_OPERACAO.txt`](MANUAL_DE_OPERACAO.txt) (todos os comandos e
@@ -37,7 +37,8 @@ Robô em Python que acessa ONUs Huawei pela interface web (HTTP/HTTPS), faz logi
 3. Lê o DNS da WAN `INTERNET` com status `Connected`.
 4. Lê o DNS configurado na LAN (DHCP server).
 5. Decide:
-   - LAN vazio → `OK_AUTOMATICO` (estado desejado: a ONU repassa o DNS da WAN)
+   - LAN vazio e DHCP Relay marcado → `OK_AUTOMATICO` (estado desejado: a ONU repassa o DNS da WAN)
+   - LAN vazio e DHCP Relay desmarcado → `SERA_ALTERADO` (dry-run) ou marca o Relay e confirma (`ALTERADO`)
    - LAN com qualquer DNS manual (mesmo igual ao da WAN) → `SERA_ALTERADO` (dry-run) ou apaga os campos **e marca "Enable DHCP Relay" se estiver desmarcado**, relê e confirma (`ALTERADO`)
 6. Faz logout sempre, mesmo quando dá erro.
 
