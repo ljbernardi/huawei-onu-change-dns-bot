@@ -20,7 +20,7 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **78 testes passando**. Versão **0.3.0**.
+  pytest + responses. Suíte atual: **89 testes passando**. Versão **0.4.0**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
@@ -58,6 +58,12 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 - **Gravação pelo Chromium:** apaga `#dnsMainPri` e `#dnsMainSec`, clica `#btnApply_ex`;
   o JS da ONU envia `set.cgi?z=InternetGatewayDevice.LANDevice.1.LANHostConfigManagement`
   com `z.X_HW_DNSList=""`. Releitura por HTTP confirma campos vazios.
+
+## DHCP Relay (T-021)
+- `dhcpmainst` arg 5 = `l2relayenable`; checkbox `#dhcpL2relay`; campo `z.X_HW_DHCPL2RelayEnable`
+  (mesma tela na HG8145V5 e na HG8120C).
+- Ao limpar o DNS, o robô marca "Enable DHCP Relay" se estiver desmarcado (mesmo Aplicar) e
+  exige Relay marcado na releitura. ONUs já em `OK_AUTOMATICO` não são alteradas por causa do Relay.
 
 ## Regra de decisão (atual)
 - LAN vazia → `OK_AUTOMATICO`.

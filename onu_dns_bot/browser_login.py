@@ -156,12 +156,15 @@ def chromium_set_lan_dns(
     pri_field: str = "#dnsMainPri",
     sec_field: str = "#dnsMainSec",
     apply_button: str = "#btnApply_ex",
+    relay_field: str = "",
 ) -> BrowserApplyResult:
     """Grava o DNS da LAN pela tela de DHCP da própria ONU, como um técnico faria.
 
     Reaproveita a sessão já aberta (cookies), preenche DNS primário/secundário
     (lista vazia = apaga os dois campos) e clica em Aplicar: quem monta e envia o set.cgi é o JavaScript da ONU.
     A confirmação final (releitura do DNS) fica com quem chamou.
+    relay_field: seletor do checkbox 'Enable DHCP Relay'; se informado, ele é marcado
+    antes do Aplicar (se não existir ou estiver bloqueado, nada é aplicado).
     """
     try:
         from playwright.sync_api import Error as PlaywrightError
@@ -214,6 +217,24 @@ def chromium_set_lan_dns(
                 return BrowserApplyResult(False, "campo de DNS desabilitado para este usuário na ONU",
                                           page.content())
 
+            relay_msg = ""
+            if relay_field:
+                relay = page.locator(f"input{relay_field}")
+                if not relay.count():
+                    relay = page.locator(relay_field)
+                if not relay.count():
+                    return BrowserApplyResult(False, "checkbox 'Enable DHCP Relay' não encontrado; nada foi aplicado",
+                                              page.content())
+                relay = relay.first
+                if relay.is_disabled():
+                    return BrowserApplyResult(False, "checkbox 'Enable DHCP Relay' bloqueado para este usuário; "
+                                              "nada foi aplicado", page.content())
+                if not relay.is_checked():
+                    relay.check()
+                    relay_msg = "; DHCP Relay marcado"
+                else:
+                    relay_msg = "; DHCP Relay já estava marcado"
+
             # Lista vazia = apagar os dois campos (DNS automático, usa o da WAN).
             page.fill(pri_field, dns[0] if dns else "")
             page.fill(sec_field, dns[1] if len(dns) > 1 else "")
@@ -230,6 +251,6 @@ def chromium_set_lan_dns(
             log.debug("Chromium: Aplicar enviado, url=%s, alertas=%s", page.url, dialogs or "nenhum")
             # O formulário foi enviado; a releitura do DNS (feita por quem chamou) confirma.
             extra = f" (alertas: {'; '.join(dialogs)})" if dialogs else ""
-            return BrowserApplyResult(True, "formulário de DHCP aplicado" + extra, html)
+            return BrowserApplyResult(True, "formulário de DHCP aplicado" + relay_msg + extra, html)
         finally:
             browser.close()

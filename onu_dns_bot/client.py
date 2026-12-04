@@ -92,6 +92,7 @@ class HuaweiONUClient:
         self._token: str | None = None
         self.last_login_html: str = ""  # resposta da última falha de login (diagnóstico)
         self.last_login_cgi: requests.Response | None = None  # resposta crua do login.cgi
+        self.lan_relay: bool | None = None  # 'Enable DHCP Relay' lido na última get_lan_dns()
         self.login_method = login_method or profile.login_method
         self.show_browser = show_browser
 
@@ -308,11 +309,16 @@ class HuaweiONUClient:
         return parsers.parse_wan_dns(self._get(self.profile.wan_status_path).text, self.profile)
 
     def get_lan_dns(self) -> tuple[list[str], str | None]:
+        """DNS da LAN e token da página. Também atualiza `self.lan_relay` (DHCP Relay)."""
         html = self._get(self.profile.lan_dns_page_path).text
+        self.lan_relay = parsers.parse_lan_dhcp_relay(html, self.profile)
         return parsers.parse_lan_dns(html, self.profile), parsers.extract_page_token(html)
 
-    def set_lan_dns(self, dns: list[str], page_token: str | None) -> None:
-        """Grava o DNS do DHCP da LAN. Lista vazia = limpa os campos (automático)."""
+    def set_lan_dns(self, dns: list[str], page_token: str | None, enable_relay: bool = False) -> None:
+        """Grava o DNS do DHCP da LAN. Lista vazia = limpa os campos (automático).
+
+        enable_relay=True marca 'Enable DHCP Relay' no mesmo Aplicar (T-021).
+        """
         p = self.profile
         if not p.lan_dns_write_validated:
             raise ApplyFailed(
@@ -320,16 +326,19 @@ class HuaweiONUClient:
                 "nada foi alterado"
             )
         if p.lan_dns_write_method == "chromium":
-            self._set_lan_dns_chromium(dns)
+            self._set_lan_dns_chromium(dns, enable_relay)
             return
         token = page_token or parsers.clean_token(self._post(p.token_path).text)
         path = (f"{p.lan_dns_set_path}?{p.lan_dns_param}={p.lan_dns_object}"
                 f"&RequestFile={p.lan_dns_request_file}")
-        resp = self._post(path, data={p.lan_dns_field: ",".join(dns), "x.X_HW_Token": token})
+        data = {p.lan_dns_field: ",".join(dns), "x.X_HW_Token": token}
+        if enable_relay and p.lan_relay_field:
+            data[p.lan_relay_field] = "1"
+        resp = self._post(path, data=data)
         if resp.status_code != 200:
             raise ApplyFailed(f"set.cgi retornou HTTP {resp.status_code}")
 
-    def _set_lan_dns_chromium(self, dns: list[str]) -> None:
+    def _set_lan_dns_chromium(self, dns: list[str], enable_relay: bool = False) -> None:
         """Abre a tela de DHCP no Chromium com a sessão atual, preenche e aplica."""
         from .browser_login import chromium_set_lan_dns
 
@@ -338,6 +347,7 @@ class HuaweiONUClient:
             self.base_url, self.profile.lan_dns_page_path, dns, cookies,
             user_agent=self.session.headers.get("User-Agent", ""),
             timeout=max(self.timeout, 30), headless=not self.show_browser,
+            relay_field=self.profile.lan_relay_checkbox if enable_relay else "",
         )
         log.info("%s: gravação via Chromium: %s", self.host, res.message)
         if not res.ok:

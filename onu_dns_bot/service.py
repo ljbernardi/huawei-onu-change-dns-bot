@@ -53,6 +53,8 @@ class Result:
     dns_wan: list[str] = field(default_factory=list)
     dns_antes: list[str] = field(default_factory=list)
     dns_depois: list[str] = field(default_factory=list)
+    relay_antes: bool | None = None   # 'Enable DHCP Relay' (None = não lido neste perfil)
+    relay_depois: bool | None = None
     mensagem: str = ""
     data_hora: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
@@ -98,20 +100,34 @@ def process_host(
 
         res.dns_wan = client.get_wan_dns()
         res.dns_antes, token = client.get_lan_dns()
+        res.relay_antes = client.lan_relay
         action = decide(res.dns_antes, res.dns_wan)
+        relay_off = res.relay_antes is False
 
         # A WAN precisa ter DNS (get_wan_dns falha antes, senão): só então é seguro
         # deixar a LAN em automático, repassando esse DNS aos clientes (BUG-003).
         if action == "automatico":
             res.status, res.mensagem = OK_AUTOMATICO, "DNS da LAN em automático (usa o da WAN)"
+            if relay_off:
+                res.mensagem += "; DHCP Relay desmarcado (não alterado)"
         elif not apply:
-            res.status, res.mensagem = SERA_ALTERADO, "dry-run: DNS manual será limpo (use --aplicar)"
+            res.status = SERA_ALTERADO
+            res.mensagem = ("dry-run: DNS manual será limpo"
+                            + (" e DHCP Relay será marcado" if relay_off else "")
+                            + " (use --aplicar)")
         else:
-            client.set_lan_dns([], token)
+            # T-021: o DHCP Relay precisa estar marcado; é marcado no mesmo Aplicar.
+            relay_suportado = bool(profile.lan_relay_checkbox or profile.lan_relay_field)
+            client.set_lan_dns([], token, enable_relay=relay_suportado and res.relay_antes is not True)
             res.dns_depois, _ = client.get_lan_dns()
+            res.relay_depois = client.lan_relay
             if res.dns_depois:
                 raise ApplyFailed(f"após limpar, ONU ainda retornou {res.dns_depois}")
-            res.status, res.mensagem = ALTERADO, "DNS manual limpo: LAN usa o DNS da WAN"
+            if res.relay_depois is False:
+                raise ApplyFailed("após aplicar, 'Enable DHCP Relay' continua desmarcado")
+            res.status = ALTERADO
+            res.mensagem = "DNS manual limpo: LAN usa o DNS da WAN" + (
+                "; DHCP Relay marcado" if relay_off and res.relay_depois else "")
     except ConnectionFailed as exc:
         res.status, res.mensagem = FALHA_CONEXAO, str(exc)
     except NotHuawei as exc:

@@ -197,6 +197,19 @@ def parse_wan_dns(html: str, profile: Profile) -> list[str]:
     raise ParseError("DNS da WAN de internet conectada não encontrado")
 
 
+def parse_lan_dhcp_relay(html: str, profile: Profile) -> bool | None:
+    """'Enable DHCP Relay' da LAN. None = perfil/página sem essa informação."""
+    if not profile.lan_dns_ctor or profile.lan_relay_arg_index is None:
+        return None
+    m = re.search(rf"new\s+{re.escape(profile.lan_dns_ctor)}\s*\(", html)
+    if not m:
+        return None
+    args = parse_js_args(html, m.end())
+    if profile.lan_relay_arg_index >= len(args):
+        return None
+    return args[profile.lan_relay_arg_index].strip() == "1"
+
+
 def parse_lan_dns(html: str, profile: Profile) -> list[str]:
     """DNS configurado no servidor DHCP da LAN. Lista vazia = automático."""
     if profile.lan_dns_ctor:

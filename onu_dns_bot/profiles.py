@@ -70,6 +70,10 @@ class Profile:
     lan_dns_write_validated: bool = True
     # "http": POST direto no set.cgi. "chromium": preenche a tela de DHCP da ONU e clica em Aplicar.
     lan_dns_write_method: str = "http"
+    # DHCP Relay ("Enable DHCP Relay"): precisa estar marcado ao limpar o DNS (T-021).
+    lan_relay_arg_index: int | None = None  # posição do l2relayenable no construtor da LAN
+    lan_relay_checkbox: str = ""            # seletor do checkbox na tela (gravação via Chromium)
+    lan_relay_field: str = ""               # campo do set.cgi (gravação via HTTP)
 
     def with_overrides(self, **kwargs) -> "Profile":
         return replace(self, **kwargs)
@@ -98,6 +102,11 @@ PROFILES: dict[str, Profile] = {
         lan_dns_field="z.X_HW_DNSList",
         # Gravação pela própria tela (dnsMainPri/dnsMainSec + Aplicar); o JS da ONU monta o set.cgi.
         lan_dns_write_method="chromium",
+        # dhcpmainst(domain, enable, startip, endip, leasetime, l2relayenable, ...): arg 5.
+        # Checkbox 'dhcpL2relay' -> z.X_HW_DHCPL2RelayEnable (visto na HG8145V5 e na HG8120C).
+        lan_relay_arg_index=5,
+        lan_relay_checkbox="#dhcpL2relay",
+        lan_relay_field="z.X_HW_DHCPL2RelayEnable",
     ),
 }
 

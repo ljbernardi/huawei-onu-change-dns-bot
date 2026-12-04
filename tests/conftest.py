@@ -91,7 +91,8 @@ class FakeONU:
         return 200, {}, self.home_html if self.logged else fixture("login.html")
 
     def _lan(self, req):
-        return 200, {}, fixture(self.lan_after_set if self.dns_written else self.lan_html)
+        page = self.lan_after_set if self.dns_written else self.lan_html
+        return 200, {}, page if page.lstrip().startswith("<") else fixture(page)  # HTML direto ou nome
 
     def _set(self, req):
         form = {k: v[0] for k, v in parse_qs(req.body, keep_blank_values=True).items()}

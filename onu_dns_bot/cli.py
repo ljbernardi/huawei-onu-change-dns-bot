@@ -27,7 +27,7 @@ from .service import Result, process_host
 
 CSV_FIELDS = [
     "host", "cliente", "modelo", "status", "esquema", "credencial", "dns_wan",
-    "dns_antes", "dns_depois", "mensagem", "data_hora",
+    "dns_antes", "dns_depois", "relay_antes", "relay_depois", "mensagem", "data_hora",
 ]
 
 
@@ -44,6 +44,10 @@ def setup_logging(log_dir: Path, verbose: bool) -> None:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
 
+def _sim_nao(valor: bool | None) -> str:
+    return "" if valor is None else ("sim" if valor else "nao")
+
+
 def write_report(results: list[Result], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
@@ -55,6 +59,7 @@ def write_report(results: list[Result], path: Path) -> None:
                 "status": r.status, "esquema": r.esquema,
                 "credencial": r.credencial or "", "dns_wan": ",".join(r.dns_wan),
                 "dns_antes": ",".join(r.dns_antes), "dns_depois": ",".join(r.dns_depois),
+                "relay_antes": _sim_nao(r.relay_antes), "relay_depois": _sim_nao(r.relay_depois),
                 "mensagem": r.mensagem, "data_hora": r.data_hora,
             })
 

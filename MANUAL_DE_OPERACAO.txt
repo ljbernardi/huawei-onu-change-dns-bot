@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.3.0 — manual de 2026-12-01
+  Versão do robô: 0.4.0 — manual de 2026-12-01
 ===============================================================================
 
 ÍNDICE
@@ -41,8 +41,9 @@ Para cada ONU da lista:
          (inclusive igual ao da WAN) .......... SERA_ALTERADO (dry-run)
                                                 ou ALTERADO (com --aplicar)
   6) Com --aplicar: abre a tela de DHCP no Chromium, APAGA os campos de DNS
-     primário e secundário, clica em Apply, relê a tela e só marca ALTERADO se
-     os campos estiverem vazios. Assim a ONU passa a entregar aos clientes o
+     primário e secundário, MARCA "Enable DHCP Relay" se estiver desmarcado,
+     clica em Apply, relê a tela e só marca ALTERADO se os campos de DNS
+     estiverem vazios e o DHCP Relay estiver marcado. Assim a ONU passa a entregar aos clientes o
      DNS recebido na WAN.
   7) Faz logout sempre, mesmo quando dá erro.
 
@@ -56,7 +57,7 @@ Para cada ONU da lista:
 2. INSTALAÇÃO (UMA VEZ)
 -------------------------------------------------------------------------------
 2.1 OUTRO COMPUTADOR — PELO INSTALADOR (recomendado)
-  1) Copie e extraia  onu-dns-bot-0.3.0-instalador.zip  (pasta dist\ do projeto).
+  1) Copie e extraia  onu-dns-bot-<versão>-instalador.zip  (Releases do GitHub).
   2) Dois cliques em  instalar.bat
        instalar.bat                        instala em %USERPROFILE%\onu-dns-bot
        instalar.bat -Destino D:\onu-dns-bot   outra pasta
@@ -90,7 +91,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "78 passed".
+      Confere se está tudo certo. Esperado: "89 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
@@ -303,10 +304,13 @@ Dois formatos aceitos em --hosts:
 10. STATUS DO RELATÓRIO E O QUE FAZER
 -------------------------------------------------------------------------------
   OK_AUTOMATICO
-      DNS da LAN vazio (estado desejado). Nada a fazer.
+      DNS da LAN vazio (estado desejado). Nada a fazer. Se a mensagem disser
+      "DHCP Relay desmarcado (não alterado)", a ONU está sem Relay, mas como o
+      DNS já está correto o robô não mexe nela.
 
   SERA_ALTERADO
-      Dry-run: a ONU tem DNS manual e será limpa com --aplicar.
+      Dry-run: a ONU tem DNS manual e será limpa com --aplicar. Se a mensagem
+      disser "e DHCP Relay será marcado", o Relay também será ligado.
 
   ALTERADO
       DNS manual apagado e confirmado na releitura. Concluído.
@@ -343,8 +347,8 @@ Dois formatos aceitos em --hosts:
 
   FALHA_APLICAR
       A gravação não foi aceita ou não se confirmou na releitura (ex.: alerta
-      da página, campo desabilitado, tela de DHCP diferente — modelos como
-      HG8120C). Verifique manualmente na interface web.
+      da página, campo desabilitado, checkbox "Enable DHCP Relay" ausente ou
+      bloqueado, Relay que não ficou marcado, tela de DHCP diferente). Verifique manualmente na interface web.
 
   ERRO
       Erro inesperado (detalhe no log). Reporte com o trecho do log.
@@ -363,6 +367,8 @@ Dois formatos aceitos em --hosts:
         dns_wan     DNS recebido na WAN
         dns_antes   DNS manual da LAN antes
         dns_depois  DNS da LAN depois de aplicar (vazio = automático)
+        relay_antes   "Enable DHCP Relay" antes (sim / nao / vazio = não lido)
+        relay_depois  "Enable DHCP Relay" depois de aplicar
         mensagem    detalhe do resultado/erro
         data_hora   quando a ONU foi processada
 
