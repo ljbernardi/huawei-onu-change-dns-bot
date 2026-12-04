@@ -8,9 +8,17 @@ Robô em Python que acessa ONUs Huawei da Vero Internet pela interface web e dei
 **DNS do servidor DHCP da LAN vazio (automático)**, para a ONU entregar aos clientes o
 DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`.
 
+## Repositório e pasta de trabalho
+- GitHub (privado): https://github.com/ljbernardi/huawei-onu-change-dns-bot — branch `main`,
+  release `v0.3.0` com o instalador anexado.
+- Pasta oficial no PC (clone Git): `C:\Users\LucasBernardi\ProjetosCodigos\huawei-onu-change-dns-bot`
+  (`.env` local, protegido pelo `.gitignore`). A pasta antiga em Downloads está aposentada.
+- Fluxo com o Claude: o Claude lê a pasta para pegar mudanças do Lucas, edita e testa numa
+  cópia do repositório, faz commit e push; o Lucas roda `git pull` na pasta. O Claude não
+  grava direto na pasta (evita conflito no `git pull`) e não pode gravar `.git` nem `.env`.
+
 ## Ambiente
-- Windows, PowerShell, Python 3.14, pasta
-  `C:\Users\LucasBernardi\Downloads\Projeto_Robo_DNS_ONUs_Huawei\onu-dns-bot`.
+- Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
   pytest + responses. Suíte atual: **78 testes passando**. Versão **0.3.0**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
