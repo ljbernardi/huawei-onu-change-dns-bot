@@ -46,7 +46,7 @@ Só limpa o DNS da LAN se a WAN de internet tiver DNS: se não conseguir ler o D
 
 ## Instalação
 
-**Outro computador:** use o instalador `dist\onu-dns-bot-<versão>-instalador.zip` (extraia e rode `instalar.bat`; detalhes no `LEIA-ME_INSTALACAO.txt` e no `MANUAL_DE_OPERACAO.txt`, seção 2). Para gerar um novo: `powershell -ExecutionPolicy Bypass -File instalador\gerar_instalador.ps1`.
+**Imutável:** use o instalador `dist\onu-dns-bot-<versão>-instalador.zip` (extraia e rode `instalar.bat`; detalhes no `LEIA-ME_INSTALACAO.txt` e no `MANUAL_DE_OPERACAO.txt`, seção 2). Para gerar um novo: `powershell -ExecutionPolicy Bypass -File instalador\gerar_instalador.ps1`.
 
 **Desenvolvimento (pasta do projeto):**
 
