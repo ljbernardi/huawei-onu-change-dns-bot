@@ -93,7 +93,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "100 passed".
+      Confere se está tudo certo. Esperado: "119 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
