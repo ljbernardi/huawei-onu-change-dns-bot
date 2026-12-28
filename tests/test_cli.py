@@ -120,3 +120,39 @@ def test_t115_planilha_fechada_mesmo_com_erro(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="vazia|coluna"):
         read_targets(vazia)
     assert len(fechados) == 2
+
+
+def test_t116_aplicar_com_perfil_nao_validado_para_antes_do_lote(tmp_path, monkeypatch, capsys):
+    """--aplicar com perfil sem validação não lê credenciais nem abre ONU nenhuma."""
+    hosts = tmp_path / "h.txt"
+    hosts.write_text("10.0.0.1\n", encoding="utf-8")
+    chamado = []
+    monkeypatch.setattr(cli, "process_host", lambda *a, **k: chamado.append(a))
+    monkeypatch.setattr(cli, "load_credentials", lambda *a, **k: chamado.append("creds") or [])
+    args = cli.build_parser().parse_args(["--perfil", "huawei_padrao", "--logs", str(tmp_path / "l"),
+                                          "executar", "--hosts", str(hosts), "--aplicar"])
+    assert cli.cmd_executar(args) == 2
+    assert chamado == []
+    out = capsys.readouterr().out
+    assert "--aplicar recusado" in out and "hg8145v5_vero" in out
+
+
+def test_t117_resumo_avisa_dns_em_formato_nao_reconhecido(tmp_path, monkeypatch, capsys):
+    hosts = tmp_path / "h.txt"
+    hosts.write_text("10.0.0.1\n10.0.0.2\n", encoding="utf-8")
+
+    def falso(host, *a, **k):
+        r = Result(host=host)
+        if host == "10.0.0.1":
+            r.status, r.mensagem = "FALHA_PARSE", "valor de DNS da LAN não reconhecido: 'dns.x'"
+        else:
+            r.status = "OK_AUTOMATICO"
+        return r
+
+    monkeypatch.setattr(cli, "process_host", falso)
+    monkeypatch.setattr(cli, "load_credentials", lambda *a, **k: [])
+    args = cli.build_parser().parse_args(["--logs", str(tmp_path / "l"), "executar", "--hosts", str(hosts),
+                                          "--saida", str(tmp_path / "r")])
+    cli.cmd_executar(args)
+    out = capsys.readouterr().out
+    assert "ATENÇÃO: 1 ONU(s) com DNS da LAN em formato não reconhecido (ex.: 10.0.0.1)" in out

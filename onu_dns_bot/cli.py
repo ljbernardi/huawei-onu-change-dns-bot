@@ -83,8 +83,14 @@ def _schemes(args: argparse.Namespace) -> tuple[str, ...] | None:
 
 
 def cmd_executar(args: argparse.Namespace) -> int:
-    creds = load_credentials(args.env)
     profile = get_profile(args.perfil)
+    if args.aplicar and not profile.lan_dns_write_validated:
+        # T-116: para antes de abrir qualquer ONU (senão cada uma gastaria um login à toa)
+        print(f"Perfil '{profile.name}' não tem a gravação validada em ONU real: --aplicar recusado.\n"
+              f"Rode sem --aplicar (dry-run) ou use um perfil validado: {', '.join(_perfis_validados())}.\n"
+              "Para liberar um firmware novo, veja a seção 13 do MANUAL_DE_OPERACAO.txt.")
+        return 2
+    creds = load_credentials(args.env)
     lista = read_targets(args.hosts, ip_column=args.coluna_ip, client_column=args.coluna_cliente)
     targets = lista.targets[: args.limite] if args.limite else lista.targets
     for linha, valor in lista.ignorados:
@@ -121,6 +127,10 @@ def cmd_executar(args: argparse.Namespace) -> int:
         print(f"  {status:<15} {qtd}")
     if lista.ignorados:
         print(f"  (linhas sem IP válido ignoradas: {len(lista.ignorados)} — ver log)")
+    formato_novo = [r.host for r in results if r.status == "FALHA_PARSE" and "não reconhecido" in r.mensagem]
+    if formato_novo:  # T-117: formato de DNS que a versão antiga trataria como automático
+        print(f"  ATENÇÃO: {len(formato_novo)} ONU(s) com DNS da LAN em formato não reconhecido "
+              f"(ex.: {', '.join(formato_novo[:3])}). Rode \"capturar\" numa delas e envie as páginas.")
     return 0 if all(r.sucesso for r in results) else 1
 
 
@@ -188,6 +198,10 @@ def cmd_capturar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _perfis_validados() -> list[str]:
+    return sorted(n for n, p in PROFILES.items() if p.lan_dns_write_validated)
+
+
 def _inteiro(minimo: int, maximo: int | None = None):
     """Tipo argparse: inteiro dentro da faixa, com erro claro na própria CLI (T-114)."""
     def conv(texto: str) -> int:
@@ -229,7 +243,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"onu-dns-bot {__version__}")
     p.add_argument("--env", default=os.getenv("ONU_BOT_ENV", ".env"),
                    help="arquivo com as credenciais (padrão: .env, ou ONU_BOT_ENV do instalador)")
-    p.add_argument("--perfil", default=DEFAULT_PROFILE, choices=sorted(PROFILES))
+    p.add_argument("--perfil", default=DEFAULT_PROFILE, choices=sorted(PROFILES),
+                   help="gravação (--aplicar) liberada só em: " + ", ".join(_perfis_validados()))
     p.add_argument("--timeout", type=_timeout, default=10, help="segundos por requisição (1–300)")
     p.add_argument("--porta", type=_inteiro(1, 65535), default=None, help="padrão do perfil (Vero: 80)")
     p.add_argument("--esquemas", type=_esquemas, default=None, help="ex.: https ou http,https (padrão do perfil)")

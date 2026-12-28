@@ -93,7 +93,7 @@ Na pasta do projeto (PowerShell):
       Baixa o Chromium usado no login e na gravação.
 
   python -m pytest -q
-      Confere se está tudo certo. Esperado: "119 passed".
+      Confere se está tudo certo. Esperado: "121 passed".
 
 -------------------------------------------------------------------------------
 3. ARQUIVO .env (CREDENCIAIS)
@@ -166,8 +166,8 @@ Dois formatos aceitos em --hosts:
       Perfil de firmware (caminhos das páginas, campos, login).
       Padrão: hg8145v5_vero (HG8145V5 da Vero, https://IP:80, login e
       gravação pelo Chromium). "huawei_padrao" é genérico e não validado:
-      ele só LÊ. Com --aplicar, toda ONU termina em FALHA_APLICAR
-      ("gravação ... ainda não validada"), sem nenhuma alteração.
+      ele só LÊ. Com --aplicar o comando é recusado antes de abrir
+      qualquer ONU (código de saída 2). Ver seção 13.
 
   --timeout SEGUNDOS
       Tempo máximo de espera por resposta HTTP. Padrão: 10. Faixa: 1–300.
@@ -427,6 +427,20 @@ Dois formatos aceitos em --hosts:
   - Use --workers 5 com Chromium; aumente só depois de medir CPU/RAM.
   - Registre cada execução real na tabela "Histórico de execuções" do
     TAREFAS.md.
+  - FALHA_PARSE "valor de DNS da LAN não reconhecido" (o resumo do terminal
+    avisa): é um formato de tela novo. Rode "capturar" numa dessas ONUs e
+    envie as páginas; não altere essas ONUs manualmente antes da análise.
+
+  LIBERAR A GRAVAÇÃO PARA UM FIRMWARE NOVO
+    Só o perfil hg8145v5_vero grava. Com --aplicar e outro perfil, o robô
+    recusa antes de abrir qualquer ONU. Para liberar um firmware novo:
+      1) "capturar" numa ONU desse firmware e enviar as páginas;
+      2) criar um perfil próprio em profiles.py (campos, botão, caminhos),
+         ainda com lan_dns_write_validated=False, e rodar dry-run;
+      3) com o perfil validado no código, aplicar em UMA ONU com
+         --mostrar-navegador e conferir na interface web;
+      4) só então marcar lan_dns_write_validated=True, com teste e
+         registro no TAREFAS.md.
 
 -------------------------------------------------------------------------------
 14. PROBLEMAS COMUNS

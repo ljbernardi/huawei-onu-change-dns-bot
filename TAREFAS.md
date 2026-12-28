@@ -5,7 +5,7 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 ## Status atual
 
 - **Versão:** 0.4.5
-- **Suíte de testes:** 119 testes passando (`python -m pytest -q`)
+- **Suíte de testes:** 121 testes passando (`python -m pytest -q`)
 - **Perfil padrão:** `hg8145v5_vero` (HG8145V5, CfgMode `BRAZILVERO`, acesso `https://IP:80`)
 - **Validação em ONU real:** 🟡 parcial. Login (Chromium) e leitura do DNS da WAN/LAN validados com a 186.250.39.30. Gravação via Chromium validada ponta a ponta só contra ONU simulada: falta 1 teste em ONU real (T-103).
 
@@ -35,6 +35,7 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 | T-020 | 2026-12-01 | Instalador para outros PCs: `dist\onu-dns-bot-0.3.0-instalador.zip` (`instalar.bat`/`.ps1`: Python 3.10+ ou winget, `.venv`, wheel, Chromium, `.env` do modelo, comando `onu-dns-bot.bat`, atalho de terminal; atualização mantém `.env`/logs/relatórios; `desinstalar.bat`). `--version`, `ONU_BOT_ENV`. Fontes em `instalador\`, gerador `gerar_instalador.ps1` | [x] |
 | T-021 | 2026-12-04 | DHCP Relay: lê `l2relayenable` (arg 5 do `dhcpmainst`) e, ao limpar o DNS, marca **Enable DHCP Relay** no mesmo Aplicar (Chromium: checkbox `#dhcpL2relay`; HTTP: `z.X_HW_DHCPL2RelayEnable=1`); releitura exige Relay marcado; dry-run avisa; `OK_AUTOMATICO` não é alterado (só anotado); relatório com `relay_antes`/`relay_depois`. Validado com Chrome real contra ONU simulada | [x] |
 | T-023 | 2026-12-28 | Revisão de segurança e robustez (v0.4.5): gravação bloqueada por padrão em perfil não validado (BUG-017); DNS da LAN não reconhecido vira `FALHA_PARSE` (BUG-018); alvos com porta inválida ou texto em volta do IP são ignorados na leitura (BUG-019/020); erro do Chromium na gravação vira `FALHA_APLICAR` ou motivo claro (BUG-021); CSV neutraliza fórmulas (BUG-022); validação das opções da CLI (T-114); planilha sempre fechada (T-115). Formato da planilha SNX conferido: os 15.225 IPs continuam aceitos | [x] |
+| T-024 | 2026-12-28 | T-116: `--aplicar` com perfil sem gravação validada é recusado antes do lote (código 2, sem ler credenciais nem abrir ONU); `--perfil -h` mostra os perfis validados. T-117: o resumo do terminal avisa quantas ONUs deram `FALHA_PARSE` por DNS em formato não reconhecido. Manual: procedimento para liberar firmware novo | [x] |
 | T-022 | 2026-12-04 | T-113 concluída: DHCP Relay desmarcado é **sempre** corrigido, mesmo com o DNS já vazio (`decide()` → `marcar_relay`; dry-run `SERA_ALTERADO`, aplicar `ALTERADO` "DHCP Relay marcado (DNS já estava em automático)"). `OK_AUTOMATICO` = DNS vazio **e** Relay marcado. Validado com Chrome real contra ONU simulada | [x] |
 
 ## Próximas tarefas

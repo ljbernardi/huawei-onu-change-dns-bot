@@ -20,7 +20,7 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **119 testes passando**. Versão **0.4.5**.
+  pytest + responses. Suíte atual: **121 testes passando**. Versão **0.4.5**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
@@ -90,7 +90,8 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
   padrão `False`, só `hg8145v5_vero` libera); DNS da LAN não reconhecido → `FALHA_PARSE`; alvo com
   porta fora de 1–65535 ou texto em volta do IP é ignorado; erro do Chromium na gravação →
   `FALHA_APLICAR`; CSV neutraliza fórmulas. T-114: CLI valida `--workers` (1–50), `--timeout` (1–300),
-  `--limite` (>=0), `--porta` (1–65535), `--esquemas` (http/https).
+  `--limite` (>=0), `--porta` (1–65535), `--esquemas` (http/https). T-116: `--aplicar` com perfil
+  não validado é recusado antes do lote. T-117: resumo avisa DNS em formato não reconhecido.
 - Roda também em Linux (Debian, servidor sem interface gráfica; deploy key SSH só leitura).
 
 ## Status e próximos passos
