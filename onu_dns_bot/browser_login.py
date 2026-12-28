@@ -55,20 +55,7 @@ def chromium_login(
 
     ms = int(timeout * 1000)
     with sync_playwright() as pw:
-        try:
-            browser = pw.chromium.launch(
-                headless=headless,
-                # Opcional: usar um Chromium/Chrome já instalado em vez do baixado pelo Playwright
-                executable_path=os.getenv("ONU_BOT_CHROMIUM") or None,
-                # ONUs usam certificado autoassinado e TLS antigo
-                args=["--ignore-certificate-errors"],
-            )
-        except PlaywrightError as exc:
-            if "Executable doesn't exist" in str(exc):
-                raise MissingDependency(
-                    "Chromium do Playwright não instalado: python -m playwright install chromium"
-                ) from None
-            raise
+        browser = _lancar_chromium(pw, headless, PlaywrightError)
         try:
             context = browser.new_context(ignore_https_errors=True)
             page = context.new_page()
@@ -183,11 +170,7 @@ def chromium_set_lan_dns(
     ms = int(timeout * 1000)
     dialogs: list[str] = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            headless=headless,
-            executable_path=os.getenv("ONU_BOT_CHROMIUM") or None,
-            args=["--ignore-certificate-errors"],
-        )
+        browser = _lancar_chromium(pw, headless, PlaywrightError)  # BUG-021
         try:
             ctx_kwargs = {"ignore_https_errors": True}
             if user_agent:
@@ -275,8 +258,32 @@ def chromium_set_lan_dns(
             # O formulário foi enviado; a releitura do DNS (feita por quem chamou) confirma.
             extra = f" (alertas: {'; '.join(dialogs)})" if dialogs else ""
             return BrowserApplyResult(True, "formulário de DHCP aplicado" + relay_msg + extra, html)
+        except PlaywrightError as exc:  # BUG-021: falha do Chromium em qualquer etapa vira FALHA_APLICAR
+            return BrowserApplyResult(False, f"erro no Chromium ao aplicar: {_erro_de_rede(exc)}")
         finally:
-            browser.close()
+            try:
+                browser.close()
+            except PlaywrightError:
+                pass
+
+
+def _lancar_chromium(pw, headless: bool, PlaywrightError):
+    """Abre o Chromium; falha de inicialização vira MissingDependency com motivo claro (BUG-021)."""
+    try:
+        return pw.chromium.launch(
+            headless=headless,
+            # Opcional: usar um Chromium/Chrome já instalado em vez do baixado pelo Playwright
+            executable_path=os.getenv("ONU_BOT_CHROMIUM") or None,
+            # ONUs usam certificado autoassinado e TLS antigo
+            args=["--ignore-certificate-errors"],
+        )
+    except PlaywrightError as exc:
+        if "Executable doesn't exist" in str(exc):
+            raise MissingDependency(
+                "Chromium do Playwright não instalado: python -m playwright install chromium"
+            ) from None
+        primeira = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+        raise MissingDependency(f"Chromium não iniciou: {primeira[:200]}") from None
 
 
 # Envolve AlertEx/alert da página para guardar as mensagens de validação (BUG-014).

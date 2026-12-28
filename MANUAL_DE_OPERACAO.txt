@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.4.4 — manual de 2026-12-01
+  Versão do robô: 0.4.5 — manual de 2026-12-28
 ===============================================================================
 
 ÍNDICE
@@ -126,6 +126,9 @@ Dois formatos aceitos em --hosts:
        relatório como "cliente"). Nomes de coluna diferentes: use
        --coluna-ip / --coluna-cliente.
      - Valores como "177.137.57.244(Radius)" são limpos automaticamente.
+     - A célula precisa conter só o IP (com porta e uma observação entre
+       parênteses opcionais). Texto antes ou depois do IP, dois IPs na
+       mesma célula ou porta fora de 1–65535 fazem a linha ser ignorada.
      - Linhas sem IP válido são ignoradas e listadas no log.
      - IPs duplicados são processados uma vez só.
 
@@ -162,18 +165,21 @@ Dois formatos aceitos em --hosts:
   --perfil {hg8145v5_vero, huawei_padrao}
       Perfil de firmware (caminhos das páginas, campos, login).
       Padrão: hg8145v5_vero (HG8145V5 da Vero, https://IP:80, login e
-      gravação pelo Chromium). "huawei_padrao" é genérico e não validado.
+      gravação pelo Chromium). "huawei_padrao" é genérico e não validado:
+      ele só LÊ. Com --aplicar, toda ONU termina em FALHA_APLICAR
+      ("gravação ... ainda não validada"), sem nenhuma alteração.
 
   --timeout SEGUNDOS
-      Tempo máximo de espera por resposta HTTP. Padrão: 10.
+      Tempo máximo de espera por resposta HTTP. Padrão: 10. Faixa: 1–300.
       O Chromium usa no mínimo 20s (login) e 30s (gravação).
 
   --porta N
-      Porta de acesso. Padrão do perfil (Vero: 80). Uma porta diferente para
+      Porta de acesso (1–65535). Padrão do perfil (Vero: 80). Uma porta diferente para
       um único host pode ser informada na lista como IP:porta.
 
   --esquemas LISTA
       Protocolos a tentar, em ordem. Ex.: https  ou  http,https.
+      Só http e https são aceitos.
       Padrão do perfil (Vero: https).
 
   --logs PASTA
@@ -208,18 +214,21 @@ Dois formatos aceitos em --hosts:
 
   --limite N
       Processa só as N primeiras ONUs da lista. Use para pilotos.
-      Padrão: 0 (todas).
+      Padrão: 0 (todas). Não aceita número negativo.
 
   --aplicar
       GRAVA as alterações (apaga o DNS manual da LAN).
       Sem esta opção = DRY-RUN: só lê e relata, não altera nada.
 
   --workers N
-      Quantas ONUs em paralelo. Padrão: 10.
+      Quantas ONUs em paralelo. Padrão: 10. Faixa: 1–50.
       Cada ONU abre um Chromium (~100–200 MB de RAM). Recomendado: 5.
 
   --saida PASTA
       Pasta dos relatórios CSV. Padrão: relatorios
+
+  Valor fora da faixa em qualquer opção numérica para o comando na hora,
+  com a mensagem do erro, antes de ler a lista ou abrir qualquer ONU.
 
   Saída no terminal: modo (DRY-RUN/APLICAR), caminho do relatório e a
   contagem por status. Progresso no log a cada 100 ONUs.
@@ -381,6 +390,9 @@ Dois formatos aceitos em --hosts:
         relay_depois  "Enable DHCP Relay" depois de aplicar
         mensagem    detalhe do resultado/erro
         data_hora   quando a ONU foi processada
+      Proteção contra fórmula: valor que começa com = + - ou @ (ex.: um
+      Login da planilha) sai com um apóstrofo na frente ('=...), para o
+      Excel tratar como texto.
 
   logs\onu_dns_bot.log
       Log contínuo de todas as execuções (acumula). Com -v fica detalhado.

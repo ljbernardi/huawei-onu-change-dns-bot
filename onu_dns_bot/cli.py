@@ -47,6 +47,16 @@ def setup_logging(log_dir: Path, verbose: bool) -> None:
     client_mod.DIAG_DIR = log_dir / "falhas"  # HTML + print das gravações que falharem
 
 
+# BUG-022: célula que começa com estes caracteres vira fórmula no Excel/LibreOffice.
+_PREFIXOS_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_seguro(valor) -> str:
+    """Neutraliza injeção de fórmula: prefixa com apóstrofo o texto que começaria uma fórmula."""
+    texto = "" if valor is None else str(valor)
+    return "'" + texto if texto.startswith(_PREFIXOS_FORMULA) else texto
+
+
 def _sim_nao(valor: bool | None) -> str:
     return "" if valor is None else ("sim" if valor else "nao")
 
@@ -57,14 +67,15 @@ def write_report(results: list[Result], path: Path) -> None:
         w = csv.DictWriter(fh, fieldnames=CSV_FIELDS, delimiter=";")
         w.writeheader()
         for r in results:
-            w.writerow({
+            linha = {
                 "host": r.host, "cliente": r.cliente, "modelo": r.modelo,
                 "status": r.status, "esquema": r.esquema,
                 "credencial": r.credencial or "", "dns_wan": ",".join(r.dns_wan),
                 "dns_antes": ",".join(r.dns_antes), "dns_depois": ",".join(r.dns_depois),
                 "relay_antes": _sim_nao(r.relay_antes), "relay_depois": _sim_nao(r.relay_depois),
                 "mensagem": r.mensagem, "data_hora": r.data_hora,
-            })
+            }
+            w.writerow({k: _csv_seguro(v) for k, v in linha.items()})
 
 
 def _schemes(args: argparse.Namespace) -> tuple[str, ...] | None:
@@ -177,15 +188,51 @@ def cmd_capturar(args: argparse.Namespace) -> int:
     return 0
 
 
+def _inteiro(minimo: int, maximo: int | None = None):
+    """Tipo argparse: inteiro dentro da faixa, com erro claro na própria CLI (T-114)."""
+    def conv(texto: str) -> int:
+        try:
+            valor = int(texto)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"'{texto}' não é um número inteiro") from None
+        if valor < minimo or (maximo is not None and valor > maximo):
+            faixa = f"entre {minimo} e {maximo}" if maximo is not None else f"maior ou igual a {minimo}"
+            raise argparse.ArgumentTypeError(f"{valor} fora da faixa: use um valor {faixa}")
+        return valor
+    return conv
+
+
+def _timeout(texto: str) -> float:
+    try:
+        valor = float(texto)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{texto}' não é um número") from None
+    if not 1 <= valor <= 300:
+        raise argparse.ArgumentTypeError(f"{texto} fora da faixa: use entre 1 e 300 segundos")
+    return valor
+
+
+_ESQUEMAS_VALIDOS = ("http", "https")
+
+
+def _esquemas(texto: str) -> str:
+    itens = [x.strip().lower() for x in texto.split(",") if x.strip()]
+    invalidos = [x for x in itens if x not in _ESQUEMAS_VALIDOS]
+    if not itens or invalidos:
+        raise argparse.ArgumentTypeError(
+            f"esquema inválido: {', '.join(invalidos) or '(vazio)'}; use http, https ou http,https")
+    return ",".join(dict.fromkeys(itens))
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="onu_dns_bot", description="Ajusta DNS de ONUs Huawei")
     p.add_argument("--version", action="version", version=f"onu-dns-bot {__version__}")
     p.add_argument("--env", default=os.getenv("ONU_BOT_ENV", ".env"),
                    help="arquivo com as credenciais (padrão: .env, ou ONU_BOT_ENV do instalador)")
     p.add_argument("--perfil", default=DEFAULT_PROFILE, choices=sorted(PROFILES))
-    p.add_argument("--timeout", type=float, default=10)
-    p.add_argument("--porta", type=int, default=None, help="padrão do perfil (Vero: 80)")
-    p.add_argument("--esquemas", default=None, help="ex.: https ou http,https (padrão do perfil)")
+    p.add_argument("--timeout", type=_timeout, default=10, help="segundos por requisição (1–300)")
+    p.add_argument("--porta", type=_inteiro(1, 65535), default=None, help="padrão do perfil (Vero: 80)")
+    p.add_argument("--esquemas", type=_esquemas, default=None, help="ex.: https ou http,https (padrão do perfil)")
     p.add_argument("--logs", default="logs")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--login", choices=("http", "chromium"), default=None,
@@ -198,16 +245,16 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--hosts", required=True, help=".xlsx (coluna IP) ou .txt (um IP por linha)")
     e.add_argument("--coluna-ip", default="IP")
     e.add_argument("--coluna-cliente", default="Login")
-    e.add_argument("--limite", type=int, default=0, help="processa só as N primeiras (piloto)")
+    e.add_argument("--limite", type=_inteiro(0), default=0, help="processa só as N primeiras (piloto)")
     e.add_argument("--aplicar", action="store_true", help="grava as alterações (padrão: dry-run)")
-    e.add_argument("--workers", type=int, default=10)
+    e.add_argument("--workers", type=_inteiro(1, 50), default=10, help="ONUs em paralelo (1–50)")
     e.add_argument("--saida", default="relatorios")
     e.set_defaults(func=cmd_executar)
 
     c = sub.add_parser("capturar", help="salva páginas reais de uma ONU para criar fixtures")
     c.add_argument("--host", required=True)
     c.add_argument("--destino", default="tests/fixtures/capturas")
-    c.add_argument("--credencial", type=int, default=0,
+    c.add_argument("--credencial", type=_inteiro(0), default=0,
                    help="testa só a credencial N do .env (1..3); evita gastar tentativas")
     c.set_defaults(func=cmd_capturar)
     return p

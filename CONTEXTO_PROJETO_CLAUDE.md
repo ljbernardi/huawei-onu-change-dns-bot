@@ -20,7 +20,7 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **100 testes passando**. Versão **0.4.4**.
+  pytest + responses. Suíte atual: **119 testes passando**. Versão **0.4.5**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
@@ -86,6 +86,11 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 - BUG-015: firmwares CfgMode COMMON/COMMONEBG usam o botão `#btnApply` (BRAZILVERO: `#btnApply_ex`);
   perfil aceita os dois (`lan_apply_button`).
 - BUG-016: `net::ERR_*` do Chromium (ex.: conexão recusada) virava `ERRO`; agora `FALHA_CONEXAO`.
+- BUG-017..022 (revisão de 28/12): gravação bloqueada em perfil não validado (`lan_dns_write_validated`
+  padrão `False`, só `hg8145v5_vero` libera); DNS da LAN não reconhecido → `FALHA_PARSE`; alvo com
+  porta fora de 1–65535 ou texto em volta do IP é ignorado; erro do Chromium na gravação →
+  `FALHA_APLICAR`; CSV neutraliza fórmulas. T-114: CLI valida `--workers` (1–50), `--timeout` (1–300),
+  `--limite` (>=0), `--porta` (1–65535), `--esquemas` (http/https).
 - Roda também em Linux (Debian, servidor sem interface gráfica; deploy key SSH só leitura).
 
 ## Status e próximos passos

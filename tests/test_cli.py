@@ -64,3 +64,59 @@ def test_versao(capsys):
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["--version"])
     assert __version__ in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ T-114
+@pytest.mark.parametrize("args", [
+    ["executar", "--hosts", "h.txt", "--workers", "0"],
+    ["executar", "--hosts", "h.txt", "--workers", "51"],
+    ["executar", "--hosts", "h.txt", "--limite", "-1"],
+    ["executar", "--hosts", "h.txt", "--workers", "dois"],
+    ["--timeout", "0", "executar", "--hosts", "h.txt"],
+    ["--timeout", "abc", "executar", "--hosts", "h.txt"],
+    ["--porta", "70000", "executar", "--hosts", "h.txt"],
+    ["--porta", "0", "executar", "--hosts", "h.txt"],
+    ["--esquemas", "ftp", "executar", "--hosts", "h.txt"],
+    ["--esquemas", ",", "executar", "--hosts", "h.txt"],
+    ["capturar", "--host", "10.0.0.1", "--credencial", "-1"],
+])
+def test_t114_cli_recusa_valores_invalidos(args, capsys):
+    """Valores inválidos param na CLI com mensagem clara, antes de abrir o lote."""
+    with pytest.raises(SystemExit) as exc:
+        cli.build_parser().parse_args(args)
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert any(m in err for m in ("fora da faixa", "inválido", "não é um número")), err
+
+
+def test_t114_cli_aceita_valores_validos():
+    a = cli.build_parser().parse_args(["--timeout", "20", "--porta", "8443", "--esquemas", "HTTPS, http,https",
+                                       "executar", "--hosts", "h.txt", "--workers", "5", "--limite", "0"])
+    assert (a.timeout, a.porta, a.esquemas, a.workers, a.limite) == (20.0, 8443, "https,http", 5, 0)
+
+
+def test_t115_planilha_fechada_mesmo_com_erro(tmp_path, monkeypatch):
+    """Cabeçalho errado ou planilha vazia não deixam o arquivo aberto (lock no Windows)."""
+    import openpyxl
+    from onu_dns_bot.config import read_targets
+
+    fechados = []
+    original = openpyxl.load_workbook
+
+    def carregar(*a, **k):
+        wb = original(*a, **k)
+        fechar = wb.close
+        wb.close = lambda: (fechados.append(True), fechar())
+        return wb
+
+    monkeypatch.setattr(openpyxl, "load_workbook", carregar)
+    sem_coluna = tmp_path / "a.xlsx"
+    wb = openpyxl.Workbook(); wb.active.append(["Endereco", "Login"]); wb.active.append(["10.0.0.1", "x"])
+    wb.save(sem_coluna)
+    vazia = tmp_path / "b.xlsx"
+    openpyxl.Workbook().save(vazia)
+    with pytest.raises(ValueError, match="coluna 'IP'"):
+        read_targets(sem_coluna)
+    with pytest.raises(ValueError, match="vazia|coluna"):
+        read_targets(vazia)
+    assert len(fechados) == 2

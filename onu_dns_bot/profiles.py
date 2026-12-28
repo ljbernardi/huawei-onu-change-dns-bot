@@ -66,8 +66,9 @@ class Profile:
     lan_dns_ctor: str = ""
     lan_dns_arg_indexes: tuple[int, ...] = ()  # posições a tentar em ordem (ex.: MainDNS, DNSServers)
     lan_dns_param: str = "x"                   # letra do objeto na URL do set.cgi (?x=... / ?z=...)
-    # Só grava (--aplicar) se o caminho de escrita deste perfil já foi validado em laboratório (T-103).
-    lan_dns_write_validated: bool = True
+    # Só grava (--aplicar) se o caminho de escrita deste perfil já foi validado em ONU real.
+    # Bloqueado por padrão (BUG-017): perfil novo/genérico nunca grava sem validação.
+    lan_dns_write_validated: bool = False
     # "http": POST direto no set.cgi. "chromium": preenche a tela de DHCP da ONU e clica em Aplicar.
     lan_dns_write_method: str = "http"
     # DHCP Relay ("Enable DHCP Relay"): precisa estar marcado ao limpar o DNS (T-021).
@@ -105,6 +106,7 @@ PROFILES: dict[str, Profile] = {
         lan_dns_field="z.X_HW_DNSList",
         # Gravação pela própria tela (dnsMainPri/dnsMainSec + Aplicar); o JS da ONU monta o set.cgi.
         lan_dns_write_method="chromium",
+        lan_dns_write_validated=True,  # validado em ONUs reais (BRAZILVERO, COMMON, COMMONEBG) em 04/12
         # dhcpmainst(domain, enable, startip, endip, leasetime, l2relayenable, ...): arg 5.
         # Checkbox 'dhcpL2relay' -> z.X_HW_DHCPL2RelayEnable (visto na HG8145V5 e na HG8120C).
         lan_relay_arg_index=5,

@@ -320,3 +320,151 @@ def test_bug_016_conexao_recusada_no_chromium_vira_falha_conexao(rsps, creds, se
     res = service.process_host(HOST, creds, vero, session=session, sleep=lambda s: None)
     assert res.status == service.FALHA_CONEXAO
     assert "conexão recusada" in res.mensagem
+
+
+# ------------------------------------------------------------------ BUG-017
+def test_bug_017_perfil_sem_validacao_nunca_grava(rsps, creds, session):
+    """Revisão 28/12: lan_dns_write_validated começava True, então o perfil genérico
+    (huawei_padrao) gravava com --aplicar num firmware nunca testado. Agora o padrão é
+    False e só o perfil validado em ONU real libera a gravação."""
+    from onu_dns_bot.profiles import PROFILES, Profile, get_profile
+
+    assert Profile.__dataclass_fields__["lan_dns_write_validated"].default is False
+    generico = get_profile("huawei_padrao")
+    assert generico.lan_dns_write_validated is False
+    assert [n for n, p in PROFILES.items() if p.lan_dns_write_validated] == ["hg8145v5_vero"]
+
+    onu = FakeONU(rsps, generico).install()
+    res = service.process_host(HOST, creds, generico, apply=True, session=session,
+                               schemes=("http",), sleep=lambda s: None)
+    assert res.status == service.FALHA_APLICAR
+    assert "não validada" in res.mensagem
+    assert not onu.dns_written
+
+
+# ------------------------------------------------------------------ BUG-018
+def test_bug_018_dns_nao_reconhecido_nao_vira_automatico(profile):
+    """Revisão 28/12: split_dns descartava o que não fosse IPv4; um campo com texto
+    inesperado virava [] e o serviço tratava a LAN como automática. Agora é ParseError."""
+    import pytest
+    from onu_dns_bot.exceptions import ParseError
+    from onu_dns_bot.profiles import get_profile
+
+    vero = get_profile("hg8145v5_vero")
+    args = ['""'] * 20
+    for valor in ("dns.vero.com.br", "8.8.8.8,lixo", "999.1.1.1"):
+        args[16] = f'"{valor}"'
+        html = f"<script>var x = new dhcpmainst({','.join(args)});</script>"
+        with pytest.raises(ParseError, match="não reconhecido"):
+            parsers.parse_lan_dns(html, vero)
+    # vazio e 0.0.0.0 continuam valendo como automático; IPs válidos são lidos
+    args[16] = '"0.0.0.0"'
+    assert parsers.parse_lan_dns(f"new dhcpmainst({','.join(args)})", vero) == []
+    args[16] = r'"8\x2e8\x2e8\x2e8\x2c1.1.1.1"'
+    assert parsers.parse_lan_dns(f"new dhcpmainst({','.join(args)})", vero) == ["8.8.8.8", "1.1.1.1"]
+
+
+# ------------------------------------------------------------------ BUG-019
+def test_bug_019_porta_fora_da_faixa_e_ignorada_na_leitura(tmp_path):
+    """Revisão 28/12: '10.0.0.1:99999' passava pela leitura e só falhava na conexão."""
+    from onu_dns_bot.config import extract_ip, read_targets
+
+    assert extract_ip("10.0.0.1:99999") is None
+    assert extract_ip("10.0.0.1:0") is None
+    assert extract_ip("10.0.0.1:65535") == "10.0.0.1:65535"
+    assert extract_ip("10.0.0.1:080") == "10.0.0.1:80"
+    lista = tmp_path / "hosts.txt"
+    lista.write_text("10.0.0.1:99999\n10.0.0.2:8443\n", encoding="utf-8")
+    rep = read_targets(lista)
+    assert [t.host for t in rep.targets] == ["10.0.0.2:8443"]
+    assert rep.ignorados == [(1, "10.0.0.1:99999")]
+
+
+# ------------------------------------------------------------------ BUG-020
+def test_bug_020_celula_com_texto_em_volta_do_ip_e_ignorada():
+    """Revisão 28/12: extract_ip procurava um IPv4 em qualquer parte do texto, então
+    uma célula malformada era aceita. Agora a célula inteira precisa ser o alvo
+    (IP, porta opcional e uma observação entre parênteses, formato da planilha SNX)."""
+    from onu_dns_bot.config import extract_ip
+
+    assert extract_ip("177.137.57.244(Radius)") == "177.137.57.244"
+    assert extract_ip("  177.137.57.244 (Radius) ") == "177.137.57.244"
+    for ruim in ("cliente 10.0.0.1", "10.0.0.1 e 10.0.0.2", "10.0.0.1/24", "ver 10.0.0.1(Radius)",
+                 "10.0.0.1(a)(b)", "10.0.0.256", "57800012345"):
+        assert extract_ip(ruim) is None, ruim
+
+
+# ------------------------------------------------------------------ BUG-021
+def test_bug_021_erro_do_chromium_na_gravacao_vira_falha_aplicar(monkeypatch):
+    """Revisão 28/12: na gravação, o launch do Chromium não era tratado e um erro do
+    Playwright fora dos pontos previstos caía no genérico (ERRO com traceback)."""
+    import pytest
+    import playwright.sync_api as sync_api
+    from playwright.sync_api import Error as PwError
+    from onu_dns_bot import browser_login
+    from onu_dns_bot.exceptions import MissingDependency
+
+    fechado = []
+
+    class Browser:
+        def new_context(self, **k):
+            raise PwError("Target page, context or browser has been closed")
+
+        def close(self):
+            fechado.append(True)
+            raise PwError("já fechado")
+
+    class Chromium:
+        modo = "ok"
+
+        def launch(self, **k):
+            if self.modo == "sem_exe":
+                raise PwError("BrowserType.launch: Executable doesn't exist at /x/chrome")
+            if self.modo == "falha":
+                raise PwError("BrowserType.launch: Target crashed\nCall log: ...")
+            return Browser()
+
+    chromium = Chromium()
+
+    class Pw:
+        def __enter__(self):
+            self.chromium = chromium
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(sync_api, "sync_playwright", lambda: Pw())
+    res = CHROMIUM_SET_LAN_DNS("https://10.0.0.1:80", "/dhcp2.asp", [], [])
+    assert res.ok is False and "erro no Chromium ao aplicar" in res.message
+    assert fechado  # o navegador é fechado mesmo com erro, e o erro do close não vaza
+
+    chromium.modo = "sem_exe"
+    with pytest.raises(MissingDependency, match="playwright install chromium"):
+        CHROMIUM_SET_LAN_DNS("https://10.0.0.1:80", "/dhcp2.asp", [], [])
+    chromium.modo = "falha"
+    with pytest.raises(MissingDependency, match="Chromium não iniciou: BrowserType.launch: Target crashed$"):
+        CHROMIUM_SET_LAN_DNS("https://10.0.0.1:80", "/dhcp2.asp", [], [])
+    assert browser_login._lancar_chromium  # helper único usado por login e gravação
+
+
+# ------------------------------------------------------------------ BUG-022
+def test_bug_022_csv_neutraliza_formulas(tmp_path):
+    """Revisão 28/12: 'cliente' vem da coluna Login e ia para o CSV sem tratamento;
+    '=HYPERLINK(...)' seria executado como fórmula ao abrir no Excel."""
+    import csv
+    from onu_dns_bot.cli import write_report
+    from onu_dns_bot.service import Result
+
+    perigosos = ["=HYPERLINK(\"http://x\")", "+1+1", "-2", "@SOMA(A1)", "\tcmd"]
+    results = [Result(host=HOST, cliente=c) for c in perigosos + ["joao.silva", ""]]
+    results[0].mensagem = "=1+1"
+    out = tmp_path / "r.csv"
+    write_report(results, out)
+    linhas = list(csv.DictReader(out.open(encoding="utf-8"), delimiter=";"))
+    assert [l["cliente"] for l in linhas] == ["'" + c for c in perigosos] + ["joao.silva", ""]
+    assert linhas[0]["mensagem"] == "'=1+1"
+    assert linhas[0]["host"] == HOST
+
+
+from onu_dns_bot.browser_login import chromium_set_lan_dns as CHROMIUM_SET_LAN_DNS  # noqa: E402  (antes do autouse)

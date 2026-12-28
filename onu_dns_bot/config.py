@@ -39,9 +39,10 @@ def load_credentials(env_file: str | Path | None = ".env") -> list[Credential]:
     return creds
 
 
-_IPV4_RE = re.compile(
-    r"(?<![\d.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?::\d{1,5})?(?![\d.])"
-)
+_OCTETO = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+# Célula inteira: IP, porta opcional e, no máximo, uma observação entre parênteses
+# ("177.137.57.244(Radius)"). Texto antes/depois do IP invalida a linha (BUG-020).
+_TARGET_RE = re.compile(rf"^\s*({_OCTETO}(?:\.{_OCTETO}){{3}})(?::(\d{{1,5}}))?\s*(?:\([^()]*\))?\s*$")
 
 
 @dataclass(frozen=True)
@@ -58,11 +59,21 @@ class HostsReport:
 
 
 def extract_ip(value) -> str | None:
-    """'177.137.57.244(Radius)' -> '177.137.57.244'. Vazio/inválido -> None."""
+    """'177.137.57.244(Radius)' -> '177.137.57.244'; '10.0.0.1:8443' -> '10.0.0.1:8443'.
+
+    Vazio, texto em volta do IP ou porta fora de 1–65535 (BUG-019) -> None.
+    """
     if value is None:
         return None
-    m = _IPV4_RE.search(str(value))
-    return m.group(0) if m else None
+    m = _TARGET_RE.match(str(value))
+    if not m:
+        return None
+    ip, porta = m.group(1), m.group(2)
+    if porta is None:
+        return ip
+    if not 1 <= int(porta) <= 65535:
+        return None
+    return f"{ip}:{int(porta)}"
 
 
 def _dedupe(rows: list[tuple[int, object, str]]) -> HostsReport:
@@ -89,20 +100,26 @@ def read_targets(path: str | Path, ip_column: str = "IP", client_column: str = "
         from openpyxl import load_workbook
 
         wb = load_workbook(path, read_only=True, data_only=True)
-        rows_iter = wb.active.iter_rows(values_only=True)
-        header = [str(h).strip().lower() if h is not None else "" for h in next(rows_iter)]
-        try:
-            ip_idx = header.index(ip_column.lower())
-        except ValueError:
-            raise ValueError(f"coluna '{ip_column}' não encontrada; colunas: {header}") from None
-        cli_idx = header.index(client_column.lower()) if client_column.lower() in header else None
-        rows = []
-        for n, row in enumerate(rows_iter, start=2):
-            if not row or all(c is None for c in row):
-                continue
-            cliente = str(row[cli_idx]).strip() if cli_idx is not None and row[cli_idx] else ""
-            rows.append((n, row[ip_idx] if ip_idx < len(row) else None, cliente))
-        wb.close()
+        try:  # fecha a planilha mesmo com cabeçalho errado ou planilha vazia
+            rows_iter = wb.active.iter_rows(values_only=True)
+            primeira = next(rows_iter, None)
+            if primeira is None:
+                raise ValueError(f"planilha '{path.name}' está vazia")
+            header = [str(h).strip().lower() if h is not None else "" for h in primeira]
+            try:
+                ip_idx = header.index(ip_column.lower())
+            except ValueError:
+                raise ValueError(f"coluna '{ip_column}' não encontrada; colunas: {header}") from None
+            cli_idx = header.index(client_column.lower()) if client_column.lower() in header else None
+            rows = []
+            for n, row in enumerate(rows_iter, start=2):
+                if not row or all(c is None for c in row):
+                    continue
+                cliente = (str(row[cli_idx]).strip()
+                           if cli_idx is not None and cli_idx < len(row) and row[cli_idx] else "")
+                rows.append((n, row[ip_idx] if ip_idx < len(row) else None, cliente))
+        finally:
+            wb.close()
         return _dedupe(rows)
 
     rows = []

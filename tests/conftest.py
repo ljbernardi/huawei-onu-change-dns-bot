@@ -32,7 +32,9 @@ def real(name: str) -> str:
 
 @pytest.fixture
 def profile():
-    return get_profile("huawei_padrao")
+    # O perfil genérico real não grava (BUG-017); os testes do caminho HTTP de gravação
+    # liberam a escrita explicitamente, como um perfil validado faria.
+    return get_profile("huawei_padrao").with_overrides(lan_dns_write_validated=True)
 
 
 @pytest.fixture

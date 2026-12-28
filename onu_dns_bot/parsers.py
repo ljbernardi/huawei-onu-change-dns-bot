@@ -50,6 +50,26 @@ def split_dns(value: str | None) -> list[str]:
     return out
 
 
+def split_dns_strict(value: str | None) -> list[str]:
+    """Como split_dns, mas um trecho que não é IPv4 gera ParseError (BUG-018).
+
+    Vazio e 0.0.0.0/255.255.255.255 continuam valendo como "sem DNS". Assim um formato
+    novo ou texto inesperado no campo nunca é confundido com DNS automático.
+    """
+    if not value:
+        return []
+    out: list[str] = []
+    for part in re.split(r"[,;\s]+", decode_js_string(value)):
+        part = part.strip()
+        if not part or part in _INVALID_DNS:
+            continue
+        if not _IPV4_RE.match(part):
+            raise ParseError(f"valor de DNS da LAN não reconhecido: {value[:60]!r}")
+        if part not in out:
+            out.append(part)
+    return out
+
+
 def parse_js_args(text: str, start: int) -> list[str]:
     """Lê os argumentos de uma chamada JS a partir do índice logo após '('."""
     args: list[str] = []
@@ -217,7 +237,7 @@ def parse_lan_dns(html: str, profile: Profile) -> list[str]:
         if m:
             args = parse_js_args(html, m.end())
             for idx in profile.lan_dns_arg_indexes:
-                dns = split_dns(args[idx]) if idx < len(args) else []
+                dns = split_dns_strict(args[idx]) if idx < len(args) else []
                 if dns:
                     return dns
             if len(args) > max(profile.lan_dns_arg_indexes, default=0):
@@ -226,5 +246,5 @@ def parse_lan_dns(html: str, profile: Profile) -> list[str]:
     for pattern in profile.lan_dns_patterns:
         matches = re.findall(pattern, html, flags=re.IGNORECASE)
         if matches:
-            return split_dns(",".join(matches))
+            return split_dns_strict(",".join(matches))
     raise ParseError("campo de DNS da LAN não encontrado na página")
