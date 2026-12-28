@@ -1,7 +1,7 @@
 ===============================================================================
   ONU-DNS-BOT — MANUAL DE OPERAÇÃO E EXECUÇÃO
   Robô para deixar em AUTOMÁTICO o DNS do servidor DHCP (LAN) de ONUs Huawei
-  Versão do robô: 0.4.5 — manual de 2026-12-28
+  Versão do robô: 0.4.6 — manual de 2026-12-28
 ===============================================================================
 
 ÍNDICE

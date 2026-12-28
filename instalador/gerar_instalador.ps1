@@ -27,7 +27,7 @@ foreach ($d in @("build", "onu_dns_bot.egg-info", "onu_dns_bot\onu_dns_bot.egg-i
 
 foreach ($arq in @("instalador\instalar.bat", "instalador\instalar.ps1", "instalador\desinstalar.bat",
                    "instalador\desinstalar.ps1", "instalador\LEIA-ME_INSTALACAO.txt",
-                   "MANUAL_DE_OPERACAO.txt", "README.md", ".env.example", "hosts.example.txt")) {
+                   "MANUAL_DE_OPERACAO.txt", "README.md", "LICENSE", ".env.example", "hosts.example.txt")) {
     Copy-Item $arq $Tmp -Force
 }
 

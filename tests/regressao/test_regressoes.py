@@ -480,6 +480,6 @@ def test_bug_023_notas_em_utf8_com_terminal_cp1252():
 
     script = Path(__file__).resolve().parents[2] / "scripts/release_notes.py"
     env = {**os.environ, "PYTHONIOENCODING": "cp1252"}  # simula o terminal do Windows
-    r = subprocess.run([sys.executable, str(script)], capture_output=True, env=env)
+    r = subprocess.run([sys.executable, str(script), "0.4.5"], capture_output=True, env=env)
     assert r.returncode == 0
-    assert "Segurança" in r.stdout.decode("utf-8")
+    assert "Segurança" in r.stdout.decode("utf-8")  # seção fixa da 0.4.5, com acento

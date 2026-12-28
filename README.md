@@ -125,3 +125,10 @@ python -m pytest -q
 3. Registre em `TAREFAS.md` → *Registro de erros* com o próximo `BUG-NNN`.
 4. Crie `test_bug_NNN_...` em `tests/regressao/` reproduzindo o problema, de preferência com a página capturada. Ele tem que falhar antes da correção.
 5. Corrija e só feche o BUG quando a suíte inteira passar.
+
+## Autor e licença
+
+Desenvolvido por [Lucas José Bernardi](https://carreira.bernardi.inf.br/).
+
+© 2026 Lucas José Bernardi. Todos os direitos reservados: uso, cópia, alteração ou distribuição só com
+autorização prévia e por escrito do autor. Termos completos em [LICENSE](LICENSE).

@@ -1,16 +1,24 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "onu-dns-bot"
-version = "0.4.5"
+version = "0.4.6"
 description = "Robô para ajustar DNS de ONUs Huawei via interface web"
 requires-python = ">=3.10"
+authors = [{ name = "Lucas José Bernardi" }]
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+classifiers = ["Private :: Do Not Upload"]
 dependencies = ["requests>=2.31", "python-dotenv>=1.0", "openpyxl>=3.1", "playwright>=1.40"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "responses>=0.25"]
+
+[project.urls]
+Autor = "https://carreira.bernardi.inf.br/"
+Repositorio = "https://github.com/ljbernardi/huawei-onu-change-dns-bot"
 
 [project.scripts]
 onu-dns-bot = "onu_dns_bot.cli:main"

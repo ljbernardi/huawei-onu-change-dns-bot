@@ -8,6 +8,14 @@ e a release com o instalador, o `.whl` e o `SHA256SUMS`. A seção da versão vi
 
 ---
 
+## [0.4.6] - 2026-12-28
+
+### Adicionado
+- Autoria de [Lucas José Bernardi](https://carreira.bernardi.inf.br/) no README e nos metadados do pacote.
+- Licença: todos os direitos reservados (arquivo `LICENSE`, também incluído no instalador e no `.whl`).
+
+---
+
 ## [0.4.5] - 2026-12-28
 
 ### Segurança

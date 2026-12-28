@@ -16,7 +16,7 @@ WHL=$(ls "dist/$NOME/pacote/"*.whl)
 
 for f in instalador/instalar.bat instalador/instalar.ps1 instalador/desinstalar.bat \
          instalador/desinstalar.ps1 instalador/LEIA-ME_INSTALACAO.txt \
-         MANUAL_DE_OPERACAO.txt README.md .env.example hosts.example.txt; do
+         MANUAL_DE_OPERACAO.txt README.md LICENSE .env.example hosts.example.txt; do
   cp "$f" "dist/$NOME/"
 done
 
