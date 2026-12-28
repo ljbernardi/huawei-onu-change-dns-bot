@@ -20,10 +20,14 @@ DNS recebido na WAN de internet. Dry-run é o padrão; só grava com `--aplicar`
 ## Ambiente
 - Windows, PowerShell, Python 3.14, Git.
 - Dependências: requests, python-dotenv, openpyxl, playwright (Chromium); testes com
-  pytest + responses. Suíte atual: **121 testes passando**. Versão **0.4.5**.
+  pytest + responses. Suíte atual: **123 testes passando**. Versão **0.4.5**.
 - Lista de ONUs: `Lista_de_clientes_SNX_v1.xlsx` (colunas `IP` e `Login`) ou `.txt`.
 
 ## Distribuição
+- **Release automática (T-118):** para publicar, subir a versão em `pyproject.toml` e
+  `onu_dns_bot/__init__.py` e escrever a seção `## [X.Y.Z]` no `CHANGELOG.md`; no push para o `main`,
+  o `ci.yml` testa (Ubuntu 3.10–3.14 e Windows 3.14) e, verde, o `release.yml` cria tag e release com
+  `.whl`, instalador `.zip` e `SHA256SUMS`. Ninguém cria tag à mão.
 - Instalador Windows: `dist\onu-dns-bot-<versão>-instalador.zip` → `instalar.bat` (instala em
   `%USERPROFILE%\onu-dns-bot`, cria `.venv`, Chromium, `.env`, `onu-dns-bot.bat`, atalho de terminal).
 - Fontes do instalador em `instalador\`; gerar novo com `instalador\gerar_instalador.ps1`
