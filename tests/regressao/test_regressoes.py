@@ -468,3 +468,18 @@ def test_bug_022_csv_neutraliza_formulas(tmp_path):
 
 
 from onu_dns_bot.browser_login import chromium_set_lan_dns as CHROMIUM_SET_LAN_DNS  # noqa: E402  (antes do autouse)
+
+
+# ------------------------------------------------------------------ BUG-023
+def test_bug_023_notas_em_utf8_com_terminal_cp1252():
+    """CI 28/12, Windows: a saída padrão em cp1252 deixava as notas da release ilegíveis em UTF-8."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "scripts/release_notes.py"
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}  # simula o terminal do Windows
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, env=env)
+    assert r.returncode == 0
+    assert "Segurança" in r.stdout.decode("utf-8")

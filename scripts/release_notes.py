@@ -60,6 +60,10 @@ Anexos: `{zip_}` (instalador Windows), `onu_dns_bot-{version}-py3-none-any.whl` 
 
 
 def main(argv: list[str]) -> int:
+    # BUG-023: no Windows a saída padrão é cp1252; as notas (com acentos) saem sempre em UTF-8
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
     found = versions()
     current = found["pyproject.toml"]
     if "--check" in argv:

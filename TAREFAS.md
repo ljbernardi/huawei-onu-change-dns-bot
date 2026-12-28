@@ -5,7 +5,7 @@ Legenda: `[x]` concluída · `[ ]` pendente · `[~]` em andamento
 ## Status atual
 
 - **Versão:** 0.4.5
-- **Suíte de testes:** 123 testes passando (`python -m pytest -q`)
+- **Suíte de testes:** 124 testes passando (`python -m pytest -q`)
 - **Perfil padrão:** `hg8145v5_vero` (HG8145V5, CfgMode `BRAZILVERO`, acesso `https://IP:80`)
 - **Validação em ONU real:** 🟡 parcial. Login (Chromium) e leitura do DNS da WAN/LAN validados com a 186.250.39.30. Gravação via Chromium validada ponta a ponta só contra ONU simulada: falta 1 teste em ONU real (T-103).
 
@@ -84,6 +84,7 @@ Cada erro tem um teste em `tests/regressao/test_regressoes.py` com o mesmo ID.
 | BUG-020 | 2026-12-28 | Revisão de código | Célula malformada (ex.: `cliente 10.0.0.1`, dois IPs) era aceita porque continha um IP no meio | `extract_ip` usava `search` em qualquer parte do texto | A célula inteira precisa ser o alvo: IP, porta opcional e uma observação entre parênteses | `test_bug_020_celula_com_texto_em_volta_do_ip_e_ignorada` | Fechado |
 | BUG-021 | 2026-12-28 | Revisão de código | Falha ao iniciar o Chromium na gravação, ou erro do Playwright fora dos pontos previstos, caía em `ERRO` com traceback | Só o login tratava o `launch`; a gravação não tinha captura geral de `PlaywrightError` | `_lancar_chromium` compartilhado (motivo claro em `MissingDependency`); erro do Playwright na gravação → `FALHA_APLICAR`; navegador fechado mesmo com erro | `test_bug_021_erro_do_chromium_na_gravacao_vira_falha_aplicar` | Fechado |
 | BUG-022 | 2026-12-28 | Revisão de código | Login da planilha começando com `=`, `+`, `-` ou `@` viraria fórmula ao abrir o CSV no Excel | Valores escritos no CSV sem neutralização | Todo campo do CSV que começa com esses caracteres (ou tab/CR) recebe `'` na frente | `test_bug_022_csv_neutraliza_formulas` | Fechado |
+| BUG-023 | 2026-12-28 | CI no Windows (Python 3.14) | `test_t118_notas_da_versao_e_versao_inexistente` falhou com `UnicodeDecodeError`: as notas da release saíam ilegíveis | No Windows a saída padrão do Python é cp1252; as notas têm acentos e eram lidas como UTF-8 | `release_notes.py` grava a saída sempre em UTF-8 | `test_bug_023_notas_em_utf8_com_terminal_cp1252` | Fechado |
 
 ### Modelo para novos erros
 
